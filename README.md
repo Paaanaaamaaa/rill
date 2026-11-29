@@ -18,19 +18,56 @@ That line squares the odd numbers, takes the first ten and sums them. The pipeli
 - Three keywords: `orbit`, `fixpoint`, `quiesce`
 - Strings, stdin and file I/O
 
-## Build
 
-You need a C++20 compiler, CMake, and binutils (`as` and `ld`).
+### Build
 
+From the repository root:
+
+```sh
+cmake -S . -B build
+cmake --build build
 ```
-cmake -S . -B build && cmake --build build
-./build/rill 
+
+### Compile and run an example
+
+```sh
+./build/rill test.rill -o test
+./test
 ```
 
-Other modes: `rill --tokens|--ast|--sema|--types|--ir|--asm file.rill`
+Try the other examples:
 
-Run the tests with `tools/run_tests.sh`.
+```sh
+./build/rill examples/fact.rill -o fact && ./fact
+./build/rill examples/fib.rill -o fib && ./fib
+./build/rill examples/sum.rill -o sum && ./sum
+```
+## Example programs
 
+### Hello
+
+```rill
+>>! "hello"
+```
+
+### Recursive function with pattern clauses
+
+```rill
+fact : u67 => u67
+fact :: 0 => 1
+     :: n => n * fact (n - 1)
+
+>>! fact 20
+```
+
+### Stream and fold
+
+```rill
+orbit fib <~ 0 1 => (a b) => b (a+b)
+>>! +/10#fib
+```
+
+See [`examples/`](examples/) for complete small programs.
 
 See `docs/` for the language reference and design notes.
 
