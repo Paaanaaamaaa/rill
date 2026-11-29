@@ -294,7 +294,6 @@ public:
             out_ += ".Lstr" + std::to_string(i) + ": .byte ";
             for (unsigned char c : m_.strings[i]) out_ += std::to_string(static_cast<int>(c)) + ", ";
             out_ += "10\n";  // print puts a newline after every value
-            // the same string as a value: length, then the bytes
             out_ += ".Lsv" + std::to_string(i) + ": .quad " + std::to_string(m_.strings[i].size()) + "\n";
             if (!m_.strings[i].empty()) {
                 out_ += ".byte ";
@@ -318,7 +317,6 @@ public:
 private:
     void line(const std::string& s) { out_ += "    " + s + "\n"; }
 
-    // off_ is where the register's slot ends, a wide one is 16 bytes with the low word first
     std::string mem(int v, size_t up) const {
         return "qword ptr [rbp - " + std::to_string(off_[static_cast<size_t>(v)] - up) + "]";
     }
@@ -336,7 +334,6 @@ private:
     static std::string fn_label(int fi) { return fi == 0 ? "rl_main" : "rl_f_" + std::to_string(fi); }
     std::string block_label(int b) const { return ".Lf" + std::to_string(fi_) + "_b" + std::to_string(b); }
 
-    // keep the value in rax the way the slot expects it
     void normalize(const IrTy& t) {
         if (t.is_bool) { line("and rax, 1"); return; }
         if (t.width >= 64) return;
@@ -345,7 +342,6 @@ private:
         line(std::string(t.sign ? "sar" : "shr") + " rax, " + sh);
     }
 
-    // wide values: only the high word has spare bits
     void normalize_hi(const IrTy& t) {
         if (t.width >= 128) return;
         std::string sh = std::to_string(128 - t.width);
@@ -404,7 +400,6 @@ private:
         else store(in.dst);
     }
 
-    // a global is 16 bytes in .bss, low word first
     void global(const Instr& in) {
         std::string at = ".Lg" + std::to_string(static_cast<size_t>(in.imm));
         std::string lo_mem = "qword ptr [rip + " + at + "]";
@@ -428,7 +423,6 @@ private:
         }
     }
 
-    // lists are [length][items], items are 8 bytes or 16 for wide types
     static bool is_list_op(Op op) {
         return op == Op::StrAddr || op == Op::PrintS || op == Op::SLoad || op == Op::StrEq ||
                op == Op::Alloc || op == Op::LLen || op == Op::LLoad || op == Op::LStore ||
@@ -493,7 +487,6 @@ private:
                 store(in.dst);
                 return;
             case Op::StrEq: {
-                // equal when the lengths match and every byte does. rax is 0 until then
                 std::string done = ".Lq" + std::to_string(lbl_++);
                 load("rsi", in.args[0]);
                 load("rdi", in.args[1]);
@@ -555,7 +548,6 @@ private:
     }
 
     void instr(const Instr& in) {
-        // a call's type is the result type, so it has to be looked at before the width check
         if (in.op == Op::Call) { call(in); return; }
         if (in.op == Op::LoadG || in.op == Op::StoreG) { global(in); return; }
         if (is_list_op(in.op)) { list_op(in); return; }
@@ -595,7 +587,6 @@ private:
                 break;
         }
 
-        // everything left takes two operands
         load("rax", in.args[0]);
         load("rcx", in.args[1]);
         switch (in.op) {
@@ -615,7 +606,6 @@ private:
                         int lb = lbl_++;
                         std::string ok = ".Ld" + std::to_string(lb) + "a";
                         std::string done = ".Ld" + std::to_string(lb) + "b";
-                        // x / -1 would crash idiv for the smallest i64, so do it by hand
                         line("cmp rcx, -1");
                         line("jne " + ok);
                         line(in.op == Op::Rem ? "xor edx, edx" : "neg rax");
@@ -684,7 +674,6 @@ private:
                 return;
             case Op::Lt:
             case Op::Gt: {
-                // x < y, and a > b is just b < a
                 int x = in.op == Op::Lt ? in.args[0] : in.args[1];
                 int y = in.op == Op::Lt ? in.args[1] : in.args[0];
                 load("rax", x);
@@ -722,7 +711,6 @@ private:
                 line("and rdx, " + hi(in.args[1]));
                 break;
             case Op::Mul:
-                // low 128 bits of a*b: lo*lo in full, plus the two cross products in the top
                 load("rax", in.args[0]);
                 line("mul " + slot(in.args[1]));
                 line("mov r8, rax");
@@ -827,7 +815,6 @@ private:
 
 }  // namespace
 
-// error stays in the signature, the backend will have things it can't do again
 bool codegen_x86(const Module& m, std::string& asm_text, std::string& error) {
     (void)error;
     return Gen(m).run(asm_text);

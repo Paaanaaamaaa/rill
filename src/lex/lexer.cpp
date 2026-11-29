@@ -74,7 +74,6 @@ Token Lexer::string_lit() {
         }
         advance();
     }
-    // strings stop at the end of the line, multiline strings can wait
     if (peek() != '"')
         diags_.error(l, c, static_cast<int>(pos_ - start), "string is not closed");
     else

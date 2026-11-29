@@ -9,7 +9,6 @@
 namespace rill {
 namespace {
 
-// Stop lowering the current path after reporting an unsupported construct.
 struct Abort {};
 
 IrTy int_ty() { return IrTy{64, true, false}; }
@@ -18,7 +17,6 @@ IrTy bool_ty() { return IrTy{1, false, true}; }
 
 bool is_wide(const IrTy& t) { return !t.is_bool && t.width > 64; }
 
-// Ask whether a semantic type can be represented as one backend scalar.
 bool scalar(const TySlot& s, IrTy& out) {
     if (s.k == TK::Int) {
         out = IrTy{s.width, s.sign, false};
@@ -31,7 +29,6 @@ bool scalar(const TySlot& s, IrTy& out) {
     return false;
 }
 
-// item type of a list. for now only numbers
 bool elem_of(const TySlot& s, IrTy& out) {
     if (s.k != TK::List) return false;
     if (s.ek == TK::Int) {
@@ -45,7 +42,6 @@ bool elem_of(const TySlot& s, IrTy& out) {
     return false;
 }
 
-// item type of a stream.
 bool stream_elem(const TySlot& s, IrTy& out) {
     if (s.k != TK::Stream) return false;
     if (s.ek == TK::Int) {
@@ -59,8 +55,6 @@ bool stream_elem(const TySlot& s, IrTy& out) {
     return false;
 }
 
-// this is for what a parameter or result can be
-//  a scalar, or a list (which is a pointer)
 bool value_ty(const TySlot& s, IrTy& out) {
     if (scalar(s, out)) return true;
     if (s.k == TK::Str) {
@@ -75,7 +69,6 @@ bool value_ty(const TySlot& s, IrTy& out) {
     return false;
 }
 
-// Translate surface tokens into IR opcodes
 bool is_list(const Node& n) { return n.ty.k == TK::List; }
 
 bool binop(Tok k, Op& op, bool& cmp) {
@@ -95,9 +88,7 @@ bool binop(Tok k, Op& op, bool& cmp) {
         default:           return false;
     }
 } // String escapes were validated by the lexer
-// now turn their spelling into actual bytes
 
-// lit still has its quotes and the lexer already checked the escapes
 std::string decode(std::string_view lit) {
     std::string out;
     for (size_t i = 1; i + 1 < lit.size(); ++i) {
@@ -112,7 +103,6 @@ std::string decode(std::string_view lit) {
         else if (e == '0') out += '\0';
         else out += e;  
     } // Lowering is where tree-shaped syntax becomes explicit 
-    // registers and control-flow blocks
     return out;
 }
 
@@ -124,7 +114,6 @@ public:
         mod_.fns.emplace_back();
         mod_.fns[0].name = "main";
         find_captured(program);
-        // every function exists before any body is lowered
         for (auto& n : program) {
             if (n->kind != NodeKind::Def && n->kind != NodeKind::Isomorph) continue;
             fn_index_[n->decl] = static_cast<int>(mod_.fns.size());
@@ -157,7 +146,6 @@ public:
     }
 
 private:
-    // one step applied to every item of a stream
     struct Stage {
         enum Mode { Negate, Self, Scalar } mode = Scalar;
         Op op = Op::Add;
@@ -166,7 +154,6 @@ private:
         IrTy in, out;
     };
 
-    // where the items come from, and what happens to each one on the way out
     struct StreamDesc {
         int fn = 0;               
         IrTy et, out;               
@@ -231,8 +218,6 @@ private:
     }
 
   
-    // main's registers are not
-    // visible to functions so these have to live in memory
     void find_captured(std::vector<NodePtr>& program) {
         std::unordered_set<int> top;
         for (auto& n : program) {
@@ -460,7 +445,6 @@ private:
         return res;
     }
 
- // this is loop
     Loop loop_open(int count) {
         IrTy it = int_ty();
         int i = new_reg(it);
@@ -483,7 +467,6 @@ private:
         terminate(Term::Jmp, -1, l.head);
         bb_ = l.done;
     }
-// streams
 
     int snapshot(int r) {
         IrTy t = reg_ty(r);
@@ -595,7 +578,6 @@ private:
         return d;
     }
 
-    // a stream with one plain value, on either side
     StreamDesc stream_dyad(Node& n) {
         Op op = Op::Add;
         bool cmp = false;
@@ -646,7 +628,6 @@ private:
         return x;
     }
 
-    // run it and chekc it.
     void gen_loop(const StreamDesc& d, int count, const std::function<void(int, int)>& body) {
         std::vector<int> st;
         std::vector<Node*> names, steps;
@@ -671,7 +652,6 @@ private:
         if (d.orbit) {
             for (size_t j = 0; j < names.size(); ++j)
                 if (names[j]->tok.text != "_") vars_[names[j]->decl] = st[j];
-            // every new value is worked out so it dosen't works anymore
             std::vector<int> nxt(names.size());
             for (size_t j = names.size(); j-- > 0;) {
                 int v = expr(*steps[j]);
@@ -721,7 +701,6 @@ private:
         return acc;
     }
 
-    // lists
     int build_list(Node& at, std::vector<Node*>& items) {
         IrTy et;
         if (!scalar(items[0]->ty, et)) unsupported(at.tok, "lists of this element type");
@@ -767,7 +746,6 @@ private:
         loop_close(l);
         emit(Op::PrintCh, IrTy{}, {}, -1, 10);
     }
-// nothing
     int elementwise(Node& at, Op op, bool cmp, int a, int b, bool la, bool lb, const Node& shape) {
         IrTy et;
         if (!elem_of(shape.ty, et)) unsupported(at.tok, "lists of this element type");
@@ -805,7 +783,6 @@ private:
         return res;
     }
 
-    // plus and minus
     int fold(Node& n) {
         Tok k = n.tok.kind;
         if (k != Tok::Plus && k != Tok::Minus && k != Tok::Star)

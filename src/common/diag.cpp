@@ -16,4 +16,3 @@ void Diagnostics::print(const Source& src, std::ostream& os) const {
 }
 
 }  
-//rill namespace.

@@ -44,8 +44,6 @@ private:
     const std::vector<Token>& toks_;
     Diagnostics& diags_;
     size_t i_ = 0;
-    // a multi-line match eats the newline that ends its statement,
-    // this remembers that so end_line() doesn't complain
     bool ate_newline_ = false;
 };
 

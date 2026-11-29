@@ -162,7 +162,6 @@ private:
         return "?";
     }
 
-    // i64, [i64] or [i64..]
     int from_ref(const Token& t, int form) {
         int base = from_name(t);
         if (form == 1) return container(K::List, base);
@@ -187,13 +186,11 @@ private:
         return it->second;
     }
 
-    // a block's errors point at its last line, the block token itself is a newline
     const Token& where(const Node& n) {
         if (n.kind == NodeKind::Block && !n.kids.empty()) return where(*n.kids.back());
         return n.tok;
     }
 
-    // item of a list or strand, has to match the ones before it
     void same(int& first, Node& item) {
         int t = ex(item);
         if (is_cont(t)) {
@@ -228,10 +225,8 @@ private:
         }
     }
 
-    // every expression goes through here so its final type can be copied onto the node
     int ex(Node& n) {
         int t = ex_(n);
-        // a def gets its result type in def(), this one would overwrite it
         if (n.kind != NodeKind::Def && n.kind != NodeKind::Isomorph) seen_.push_back({&n, t});
         return t;
     }
@@ -284,7 +279,6 @@ private:
         }
     }
 
-    // fixpoint f seed: f has to take a T and give a T
     int fixpoint(Node& n) {
         Node& e = *n.kids[0];
         int t = ex(e);
@@ -329,7 +323,6 @@ private:
         return x;
     }
 
-    // [1,2,3] is a list, [1,3..] a stream, [1..10] a list again
     int list(Node& n) {
         size_t items = n.kids.size() - (n.has_end ? 1 : 0);
         int first = -1;
@@ -353,7 +346,6 @@ private:
         Tok op = n.tok.kind;
         if (n.adverb == "/") return fold(n, t);
         if (!n.adverb.empty()) {
-            // *~ squares, so the shape that goes in comes out
             if (n.adverb == "~" && arith_tok(op)) return t;
             return any_;
         }
@@ -377,7 +369,6 @@ private:
                 return ts_[f].elem;
             case K::Var: {
                 if (ts_[f].num) return f;
-                // unknown, a fold is most likely over a list
                 int e = var(false);
                 unify(f, container(K::List, e));
                 return e;
@@ -427,12 +418,10 @@ private:
                 err(n.tok, "'" + op + "' needs both sides the same type, got " + show(a) + " and " + show(b));
             return container(ka, compare ? bool_ : ts_[a].elem);
         }
-        // one side is a list or stream, the other is not
         int c = ca ? a : b;
         int o = ca ? b : a;
         K kc = ts_[c].k;
         if (ts_[o].k == K::Var && !ts_[o].num) {
-            // don't know what it is yet, assume the same shape
             unify(o, c);
             return compare ? container(kc, bool_) : c;
         }
@@ -442,7 +431,6 @@ private:
         return container(kc, compare ? bool_ : e);
     }
 
-    // n # x
     int take(Node& n, int l, int r) {
         int a = find(l), b = find(r);
         K ka = ts_[a].k;
@@ -457,7 +445,6 @@ private:
         return container(K::List, b);  // one value, repeated
     }
 
-    // x @ i
     int index(Node& n, int l, int r) {
         int a = find(l);
         if (is_cont(r)) err(n.tok, "the index must be one number");
@@ -501,7 +488,6 @@ private:
         return sig.back();
     }
 
-    // sq 1 2, a one-argument function given a strand
     int call_strand(Node& n, int fn) {
         std::vector<int> sig = ts_[fn].fn;
         int first = -1;
@@ -565,7 +551,6 @@ private:
         if (state.kind == NodeKind::Name) names.push_back(&state);
         else for (auto& k : state.kids) names.push_back(k.get());
 
-        // with more than one state value, seed and step are written as strands
         auto parts = [&](Node& x) {
             std::vector<Node*> v;
             if (names.size() > 1 && x.kind == NodeKind::Juxt) for (auto& k : x.kids) v.push_back(k.get());
@@ -590,12 +575,10 @@ private:
                     err(where(*steps[i]), "the step gives " + show(b) + " but the state is " + show(s));
             }
         }
-        // the stream hands out the first state value
         int s0 = names[0]->tok.text == "_" ? any_ : ty_of(names[0]->decl);
         if (n.decl >= 0) decl_ty_[n.decl] = container(K::Stream, s0);
     }
 
-    // anything still unknown becomes i64, then every number gets its fit check
     void finish() {
         for (size_t i = 0; i < ts_.size(); ++i)
             if (ts_[i].k == K::Var && ts_[i].link < 0) ts_[i].link = i64_;

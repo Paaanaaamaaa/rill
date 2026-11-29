@@ -14,13 +14,10 @@ enum class NodeKind {
     Sig
 };
 
-// what a name turned out to be, filled in by sema
 enum class Sym { None, Func, Val, Mut, Arg, Stream, Region, Type };
 
-// what a juxt turned out to be, filled in by sema
 enum class Shape { None, List, Call, CallStrand, Unknown };
 
-// the resolved type of a node, filled in by infer, only for what lowering needs
 enum class TK { None, Int, Bool, Str, List, Stream, Other };
 
 struct TySlot {
@@ -54,7 +51,6 @@ struct Node {
     std::vector<NodePtr> kids;
 };
 
-// resolved = print what sema found (name kinds, calls vs strands)
 std::string dump(const Node& n, bool resolved = false);
 
 }  // namespace rill

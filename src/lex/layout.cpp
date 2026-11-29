@@ -10,7 +10,6 @@ std::vector<Token> apply_layout(const std::vector<Token>& in, Diagnostics& diags
 
     for (const Token& t : in) {
         if (t.kind == Tok::Eof) {
-            // file might not end with a newline, add one so the parser sees a full line
             if (!out.empty() && out.back().kind != Tok::Newline)
                 out.push_back({Tok::Newline, {}, t.line, t.col});
             while (levels.size() > 1) {
@@ -22,8 +21,6 @@ std::vector<Token> apply_layout(const std::vector<Token>& in, Diagnostics& diags
         }
 
         if (t.kind == Tok::Newline) {
-            // a newline with nothing before it is an empty line, drop it
-            // inside brackets the line just keeps going, drop it too
             if (line_start || depth > 0) continue;
             out.push_back(t);
             line_start = true;
@@ -40,8 +37,6 @@ std::vector<Token> apply_layout(const std::vector<Token>& in, Diagnostics& diags
                     levels.pop_back();
                     out.push_back({Tok::Dedent, {}, t.line, t.col});
                 }
-                // went past the level we wanted, so it was never a level
-                // TODO: better recovery, right now the next line just errors again
                 if (indent != levels.back())
                     diags.error(t.line, 1, t.col, "indentation does not match any outer block");
             }

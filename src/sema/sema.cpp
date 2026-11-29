@@ -30,7 +30,6 @@ private:
     void push() { scopes_.emplace_back(); }
     void pop() { scopes_.pop_back(); }
 
-    // gives back the new id, or -1 when the name can't be declared
     int declare(const Token& t, Sym s, int arity) {
         if (parse_ty_name(t.text).kind != TyKind::NotType) {
             err(t, "'" + std::string(t.text) + "' is a type name, pick another name");
@@ -56,7 +55,6 @@ private:
         return n.kind == NodeKind::Def || n.kind == NodeKind::Isomorph;
     }
 
-    // functions and types can be used before the line that defines them
     void hoist(std::vector<NodePtr>& nodes) {
         for (auto& n : nodes) {
             if (is_def(*n)) {
@@ -66,7 +64,6 @@ private:
                 n->decl = declare(n->tok, Sym::Type, -1);
             }
         }
-        // a signature belongs to the definition with the same name in the same block
         for (auto& n : nodes) {
             if (n->kind != NodeKind::Sig) continue;
             Node* def = nullptr;
@@ -166,7 +163,6 @@ private:
         name.sym = s;
     }
 
-    // patterns are the first `count` kids of a clause or arm
     void bind_patterns(Node& owner, size_t count) {
         for (size_t i = 0; i < count; ++i) {
             Node& p = *owner.kids[i];
@@ -241,7 +237,6 @@ private:
         visit(step);
         pop();
 
-        // with several state values the three parts are tuples, not calls
         if (names.size() > 1) {
             for (Node* part : {&seed, &state, &step})
                 if (part->kind == NodeKind::Juxt) part->shape = Shape::List;
@@ -272,14 +267,12 @@ private:
         }
     }
 
-    // only checks the size here, which type a number gets is up to infer
     void check_int(Node& n) {
         u128 v;
         if (!parse_u128(n.tok.text, v))
             err(n.tok, "number is too big, 128 bits is the limit");
     }
 
-    // decide if `a b c` is a call or just values side by side
     void shape(Node& n) {
         Node& head = *n.kids[0];
         int args = static_cast<int>(n.kids.size()) - 1;

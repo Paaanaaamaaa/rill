@@ -54,7 +54,6 @@ NodePtr Parser::node(NodeKind k, const Token& t) {
     return n;
 }
 
-// takes the verb token, and an adverb if one is glued to it with no space
 NodePtr Parser::verb_node(NodeKind k) {
     Token v = take();
     NodePtr n = node(k, v);
@@ -78,7 +77,6 @@ std::vector<NodePtr> Parser::parse() {
             out.push_back(statement());
         } catch (Abort&) {
             ate_newline_ = false;
-            // resync at the end of the line
             while (cur().kind != Tok::Newline && cur().kind != Tok::Eof) take();
         }
     }
@@ -113,7 +111,6 @@ NodePtr Parser::statement() {
     return s;
 }
 
-// train_ok is false on the right side of a dyad, a bare verb there makes no sense yet
 NodePtr Parser::expr(bool train_ok) {
     if (prefix_kw(cur().kind)) {
         Tok k = cur().kind;
@@ -131,7 +128,6 @@ NodePtr Parser::expr(bool train_ok) {
             return t;
         }
         NodePtr rest = expr(false);
-        // innermost is the rightmost verb
         for (size_t k = vs.size(); k-- > 0;) {
             vs[k]->kind = NodeKind::Monad;
             vs[k]->kids.push_back(std::move(rest));
@@ -140,7 +136,6 @@ NodePtr Parser::expr(bool train_ok) {
         return rest;
     }
     NodePtr left = strand();
-    // ?| grabs the noun right before it, same as every other verb
     if (cur().kind == Tok::Match) return match(std::move(left));
     if (is_verb(cur().kind)) {
         NodePtr d = verb_node(NodeKind::Dyad);
@@ -151,7 +146,6 @@ NodePtr Parser::expr(bool train_ok) {
     return left;
 }
 
-// atoms next to each other. could be a list of numbers or a call, sema decides
 NodePtr Parser::strand() {
     std::vector<NodePtr> items;
     while (starts_atom(cur().kind)) items.push_back(atom());
@@ -179,7 +173,6 @@ NodePtr Parser::atom() {
     }
 }
 
-// [1,2,3]  [1..]  [1,3..]  [1..10]
 NodePtr Parser::list() {
     NodePtr l = node(NodeKind::List, take());
     while (true) {
@@ -199,7 +192,6 @@ NodePtr Parser::list() {
     return l;
 }
 
-// literals and names only for now
 void Parser::patterns(Node& into) {
     while (true) {
         Tok k = cur().kind;
@@ -211,7 +203,6 @@ void Parser::patterns(Node& into) {
     }
 }
 
-// name :: pats => body, then more clauses on indented lines
 NodePtr Parser::definition(NodeKind kind) {
     Token name = take();
     NodePtr def = node(kind, name);
@@ -254,8 +245,6 @@ NodePtr Parser::clause_body() {
     return b;
 }
 
-// subject ?| pats => body | pats => body
-// more arms can go on following lines starting with |
 NodePtr Parser::match(NodePtr subject) {
     NodePtr m = node(NodeKind::Match, take());
     m->kids.push_back(std::move(subject));
@@ -280,7 +269,6 @@ NodePtr Parser::match(NodePtr subject) {
         }
         break;
     }
-    // we opened an indent for the | lines, so the matching dedent is ours
     if (indented && cur().kind == Tok::Newline && peek(1).kind == Tok::Dedent) {
         take(); take();
         ate_newline_ = true;
@@ -288,8 +276,6 @@ NodePtr Parser::match(NodePtr subject) {
     return m;
 }
 
-// orbit name <~ seed => state => step
-// no idea yet what the three parts should be allowed to look like
 NodePtr Parser::orbit() {
     take();
     Token name = cur();
@@ -312,7 +298,6 @@ NodePtr Parser::isomorph() {
     return definition(NodeKind::Isomorph);
 }
 
-// lattice name, then indented lines of  field : width
 NodePtr Parser::lattice() {
     take();
     Token name = cur();
@@ -336,7 +321,6 @@ NodePtr Parser::lattice() {
     return l;
 }
 
-// manifold name size, then an indented block
 NodePtr Parser::manifold() {
     take();
     Token name = cur();
@@ -351,7 +335,6 @@ NodePtr Parser::manifold() {
     return m;
 }
 
-// i64, [i64] or [i64..]
 NodePtr Parser::type_ref() {
     int form = 0;
     if (cur().kind == Tok::LBracket) {

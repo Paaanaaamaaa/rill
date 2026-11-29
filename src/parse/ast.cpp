@@ -26,7 +26,6 @@ std::string dump(const Node& n, bool resolved) {
         for (size_t i = from; i < n.kids.size(); ++i) s += " " + dump(*n.kids[i], resolved);
         return s;
     };
-    // clause and arm look the same: (name (patterns) body)
     auto pats_body = [&](const char* name) {
         std::string s = std::string("(") + name + " (";
         for (size_t i = 0; i + 1 < n.kids.size(); ++i) {

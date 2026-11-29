@@ -23,7 +23,6 @@ enum class Tok {
 struct Token {
     Tok kind;
 
-    // points into the Source buffer, no copies
     std::string_view text;  
     int line, col;          
 };
@@ -31,4 +30,3 @@ struct Token {
 const char* tok_name(Tok t);
 
 }  
-// rill namespace.
