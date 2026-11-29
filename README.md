@@ -34,18 +34,6 @@ Other modes: `rill --tokens|--ast|--sema|--types|--ir|--asm file.rill`
 
 Run the tests with `tools/run_tests.sh`.
 
-## Status
-
-The compiler works for a subset of the language. Not done yet:
-
-- Trains of verbs such as `+/ % #`, and the verbs `**`, `^`, `!`
-- Conversion between widths, and string to number
-- Functions as values, lists of lists
-- Freeing memory
-- Replacing `as` and `ld` with a native encoder
 
 See `docs/` for the language reference and design notes.
 
-## Credits
-
-Designed by [your name]. Built with AI assistance for much of the compiler code.
