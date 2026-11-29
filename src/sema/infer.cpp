@@ -54,7 +54,7 @@ public:
             if (n->kind == NodeKind::Bind && n->tok.kind != Tok::Assign) {
                 const Node& x = *n->kids[0];
                 lines.push_back(std::string(x.tok.text) + " : " + show(ty_of(x.decl)));
-            } else if (n->kind == NodeKind::Def || n->kind == NodeKind::Isomorph) {
+            } else if (n->kind == NodeKind::Def) {
                 lines.push_back(std::string(n->tok.text) + " : " + show(fns_.at(n->decl)));
             } else if (n->kind == NodeKind::Orbit) {
                 lines.push_back(std::string(n->tok.text) + " : " + show(ty_of(n->decl)));
@@ -212,7 +212,7 @@ private:
 
     void hoist(std::vector<NodePtr>& nodes) {
         for (auto& n : nodes) {
-            if (n->kind != NodeKind::Def && n->kind != NodeKind::Isomorph) continue;
+            if (n->kind != NodeKind::Def) continue;
             std::vector<int> sig;
             if (n->sig) {
                 for (auto& k : n->sig->kids) sig.push_back(from_ref(k->tok, k->tyform));
@@ -227,7 +227,7 @@ private:
 
     int ex(Node& n) {
         int t = ex_(n);
-        if (n.kind != NodeKind::Def && n.kind != NodeKind::Isomorph) seen_.push_back({&n, t});
+        if (n.kind != NodeKind::Def) seen_.push_back({&n, t});
         return t;
     }
 
@@ -269,13 +269,11 @@ private:
             case NodeKind::List:     return list(n);
             case NodeKind::Block:    return stmts(n.kids);
             case NodeKind::Match:    return match(n);
-            case NodeKind::Def:
-            case NodeKind::Isomorph: def(n); return any_;
+            case NodeKind::Def: def(n); return any_;
             case NodeKind::Orbit:    orbit(n); return any_;
-            case NodeKind::Manifold: ex(*n.kids[1]); ex(*n.kids[2]); return any_;
             case NodeKind::Quiesce:  ex(*n.kids[0]); return any_;
             case NodeKind::Fixpoint: return fixpoint(n);
-            default: return any_;  // Verb, Train, Lattice, Sig
+            default: return any_;
         }
     }
 

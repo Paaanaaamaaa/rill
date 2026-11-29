@@ -52,7 +52,7 @@ private:
     }
 
     static bool is_def(const Node& n) {
-        return n.kind == NodeKind::Def || n.kind == NodeKind::Isomorph;
+        return n.kind == NodeKind::Def;
     }
 
     void hoist(std::vector<NodePtr>& nodes) {
@@ -60,8 +60,6 @@ private:
             if (is_def(*n)) {
                 n->arity = static_cast<int>(n->kids[0]->kids.size()) - 1;
                 n->decl = declare(n->tok, Sym::Func, n->arity);
-            } else if (n->kind == NodeKind::Lattice) {
-                n->decl = declare(n->tok, Sym::Type, -1);
             }
         }
         for (auto& n : nodes) {
@@ -98,13 +96,10 @@ private:
             case NodeKind::Name:     resolve(n); break;
             case NodeKind::Bind:     binding(n); break;
             case NodeKind::Juxt:     visit_kids(n); shape(n); break;
-            case NodeKind::Def:
-            case NodeKind::Isomorph: def(n); break;
+            case NodeKind::Def: def(n); break;
             case NodeKind::Block:    push(); stmts(n.kids); pop(); break;
             case NodeKind::Match:    match(n); break;
             case NodeKind::Orbit:    orbit(n); break;
-            case NodeKind::Manifold: manifold(n); break;
-            case NodeKind::Lattice:  lattice(n); break;
             case NodeKind::Sig:
                 for (auto& k : n.kids) check_type(k->tok);
                 break;
@@ -244,27 +239,6 @@ private:
 
         n.decl = declare(n.tok, Sym::Stream, -1);
         n.sym = Sym::Stream;
-    }
-
-    void manifold(Node& n) {
-        visit(*n.kids[1]);
-        push();
-        n.kids[0]->decl = declare(n.kids[0]->tok, Sym::Region, -1);
-        n.kids[0]->sym = Sym::Region;
-        visit(*n.kids[2]);
-        pop();
-    }
-
-    void lattice(Node& n) {
-        std::unordered_set<std::string_view> seen;
-        for (auto& f : n.kids) {
-            if (!seen.insert(f->tok.text).second)
-                err(f->tok, "field '" + std::string(f->tok.text) + "' appears twice");
-            const Token& w = f->kids[0]->tok;
-            u128 v;
-            if (!parse_u128(w.text, v) || v < 1 || v > 128)
-                err(w, "bit width must be between 1 and 128");
-        }
     }
 
     void check_int(Node& n) {

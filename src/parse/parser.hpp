@@ -33,9 +33,6 @@ private:
     void patterns(Node& into);
     NodePtr match(NodePtr subject);
     NodePtr orbit();
-    NodePtr isomorph();
-    NodePtr lattice();
-    NodePtr manifold();
     NodePtr expr(bool train_ok = true);
     NodePtr strand();
     NodePtr atom();

@@ -10,11 +10,11 @@ namespace rill {
 enum class NodeKind {
     Int, Str, Bool, Name, Bind, Monad, Dyad, Juxt, List, Verb, Train,
     Def, Clause, Block, Match, Arm,
-    Orbit, Isomorph, Fixpoint, Quiesce, Manifold, Lattice, Field,
+    Orbit, Fixpoint, Quiesce,
     Sig
 };
 
-enum class Sym { None, Func, Val, Mut, Arg, Stream, Region, Type };
+enum class Sym { None, Func, Val, Mut, Arg, Stream };
 
 enum class Shape { None, List, Call, CallStrand, Unknown };
 
@@ -42,7 +42,7 @@ struct Node {
     int arity = -1;           // Name/Def: -1 means any
     Shape shape = Shape::None;  // Juxt
     int decl = -1;            // which declaration this points at, set by sema
-    const Node* sig = nullptr;  // Def/Isomorph: its signature line, if any
+    const Node* sig = nullptr;
     bool annotated = false;   // Bind: written as  x : type <~ ...
     int tyform = 0;   // Name in a signature: 0 plain, 1 [t], 2 [t..]
     int annform = 0;  // Bind: the same thing for its annotation

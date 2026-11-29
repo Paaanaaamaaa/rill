@@ -115,7 +115,7 @@ public:
         mod_.fns[0].name = "main";
         find_captured(program);
         for (auto& n : program) {
-            if (n->kind != NodeKind::Def && n->kind != NodeKind::Isomorph) continue;
+            if (n->kind != NodeKind::Def) continue;
             fn_index_[n->decl] = static_cast<int>(mod_.fns.size());
             mod_.fns.emplace_back();
             signature(*n, mod_.fns.back());
@@ -125,9 +125,8 @@ public:
         bb_ = new_block();
         for (auto& n : program) {
             NodeKind k = n->kind;
-            if (k == NodeKind::Def || k == NodeKind::Isomorph || k == NodeKind::Sig) continue;
+            if (k == NodeKind::Def || k == NodeKind::Sig) continue;
             try {
-                if (k == NodeKind::Lattice) unsupported(n->tok, "lattice");
                 expr(*n);
             } catch (Abort&) {
             }
@@ -136,7 +135,7 @@ public:
         terminate(Term::Exit, zero);
 
         for (auto& n : program) {
-            if (n->kind != NodeKind::Def && n->kind != NodeKind::Isomorph) continue;
+            if (n->kind != NodeKind::Def) continue;
             try {
                 def(*n, fn_index_.at(n->decl));
             } catch (Abort&) {
@@ -226,7 +225,7 @@ private:
             if (name.sym == Sym::Val || name.sym == Sym::Mut) top.insert(name.decl);
         }
         for (auto& n : program)
-            if (n->kind == NodeKind::Def || n->kind == NodeKind::Isomorph) scan(*n, top);
+            if (n->kind == NodeKind::Def) scan(*n, top);
     }
 
     void scan(const Node& n, const std::unordered_set<int>& top) {
@@ -680,7 +679,6 @@ private:
         gen_loop(d, c, [&](int x, int i) { emit(Op::LStore, d.out, {res, i, x}); });
         return res;
     }
-
 
     int fold_stream(Node& take_node, Op op, int ident) {
         Node& cn = *take_node.kids[0];

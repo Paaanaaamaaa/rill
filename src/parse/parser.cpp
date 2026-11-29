@@ -87,9 +87,6 @@ NodePtr Parser::statement() {
     if (cur().kind == Tok::Indent) fail("unexpected indent, blocks are not parsed yet");
     switch (cur().kind) {
         case Tok::KwOrbit:    return orbit();
-        case Tok::KwIsomorph: return isomorph();
-        case Tok::KwLattice:  return lattice();
-        case Tok::KwManifold: return manifold();
         default: break;
     }
     if (cur().kind == Tok::Ident && after().kind == Tok::Colon) return annotated();
@@ -289,50 +286,6 @@ NodePtr Parser::orbit() {
     o->kids.push_back(expr(false));
     end_line();
     return o;
-}
-
-NodePtr Parser::isomorph() {
-    take();
-    if (cur().kind != Tok::Ident || after().kind != Tok::Clause)
-        fail("expected 'name ::' after isomorph");
-    return definition(NodeKind::Isomorph);
-}
-
-NodePtr Parser::lattice() {
-    take();
-    Token name = cur();
-    expect(Tok::Ident, "expected a name after lattice");
-    NodePtr l = node(NodeKind::Lattice, name);
-    expect(Tok::Newline, "expected the fields on indented lines");
-    expect(Tok::Indent, "expected an indented list of fields");
-    while (cur().kind != Tok::Dedent) {
-        if (cur().kind == Tok::Eof) fail("lattice was never closed");
-        if (cur().kind == Tok::Newline) { take(); continue; }
-        Token f = cur();
-        expect(Tok::Ident, "expected a field name");
-        expect(Tok::Colon, "expected ':' after the field name");
-        NodePtr fld = node(NodeKind::Field, f);
-        Token w = cur();
-        expect(Tok::IntLit, "expected a bit width");
-        fld->kids.push_back(node(NodeKind::Int, w));
-        l->kids.push_back(std::move(fld));
-    }
-    take();
-    return l;
-}
-
-NodePtr Parser::manifold() {
-    take();
-    Token name = cur();
-    expect(Tok::Ident, "expected a name after manifold");
-    NodePtr m = node(NodeKind::Manifold, name);
-    m->kids.push_back(node(NodeKind::Name, name));
-    m->kids.push_back(expr(false));
-    NodePtr body = clause_body();
-    bool block = body->kind == NodeKind::Block;
-    m->kids.push_back(std::move(body));
-    if (!block) end_line();
-    return m;
 }
 
 NodePtr Parser::type_ref() {

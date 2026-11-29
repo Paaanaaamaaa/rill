@@ -10,8 +10,6 @@ const char* sym_name(Sym s) {
         case Sym::Mut:    return "mut";
         case Sym::Arg:    return "arg";
         case Sym::Stream: return "stream";
-        case Sym::Region: return "region";
-        case Sym::Type:   return "type";
         case Sym::None:   break;
     }
     return "";
@@ -77,17 +75,13 @@ std::string dump(const Node& n, bool resolved) {
             }
             return "(juxt" + all() + ")";
         case NodeKind::Def:      return "(def " + self + all() + ")";
-        case NodeKind::Isomorph: return "(isomorph " + self + all() + ")";
         case NodeKind::Orbit:    return "(orbit " + self + all() + ")";
-        case NodeKind::Lattice:  return "(lattice " + self + all() + ")";
-        case NodeKind::Field:    return "(" + self + all() + ")";
         case NodeKind::Clause:   return pats_body("clause");
         case NodeKind::Arm:      return pats_body("arm");
         case NodeKind::Block:    return "(block" + all() + ")";
         case NodeKind::Match:    return "(?|" + all() + ")";
         case NodeKind::Fixpoint: return "(fixpoint" + all() + ")";
         case NodeKind::Quiesce:  return "(quiesce" + all() + ")";
-        case NodeKind::Manifold: return "(manifold" + all() + ")";
         case NodeKind::Train:    return "(train" + all() + ")";
         default:
             break;
