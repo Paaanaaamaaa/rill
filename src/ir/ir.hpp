@@ -20,7 +20,8 @@ enum class Op {
     Lt, Gt, Eq,
     Call, Print, PrintStr,
     LoadG, StoreG,
-    Alloc, LLen, LLoad, LStore, PrintN, PrintCh
+    Alloc, LLen, LLoad, LStore, PrintN, PrintCh,
+    StrAddr, PrintS, SLoad, StrEq
 };
 
 struct Instr {

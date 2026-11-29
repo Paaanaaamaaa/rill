@@ -443,6 +443,7 @@ private:
         int a = find(l);
         if (is_cont(r)) err(n.tok, "the index must be one number");
         K ka = ts_[a].k;
+        if (ka == K::Str) return mk(K::Int, false, 8);  // a byte
         if (ka == K::List || ka == K::Stream) return ts_[a].elem;
         if (ka == K::Any || ka == K::Str || ka == K::Fn || (ka == K::Var && !ts_[a].num)) return any_;
         err(n.tok, "'@' needs a list on the left, got " + show(a));

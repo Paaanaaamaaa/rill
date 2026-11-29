@@ -1,0 +1,9 @@
+tests/ir/gaps_bad.rill:1:14: error: not lowered yet: ranges of integers wider than 64 bits
+  w : [u67] <~ [1..3]
+               ^
+tests/ir/gaps_bad.rill:2:6: error: not lowered yet: finite ranges with a step like [1,3..9]
+  x <~ [1,3..9]
+       ^
+tests/ir/gaps_bad.rill:4:8: error: not lowered yet: this verb on strings
+  y <~ s + s
+         ^

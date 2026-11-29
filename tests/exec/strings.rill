@@ -1,0 +1,22 @@
+s <~ "hello"
+>>! s
+>>! #s
+>>! s @ 1
+>>! s = "hello"
+>>! s = "help"
+>>! "" = ""
+
+greet : str => str
+greet :: "hi" => "hello"
+      :: x => x
+>>! greet "hi"
+>>! greet "yo"
+
+kind :: s => s ?| "a" => 1 | "b" => 2 | _ => 0
+>>! kind "b"
+>>! kind "zzz"
+
+tab <~ "tab\there"
+>>! tab
+>>! #tab
+>>! s @ 9

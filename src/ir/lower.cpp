@@ -61,6 +61,10 @@ bool stream_elem(const TySlot& s, IrTy& out) {
 // what a parameter or result can be: a scalar, or a list (which is a pointer)
 bool value_ty(const TySlot& s, IrTy& out) {
     if (scalar(s, out)) return true;
+    if (s.k == TK::Str) {
+        out = ptr_ty();
+        return true;
+    }
     IrTy e;
     if (elem_of(s, e)) {
         out = ptr_ty();
@@ -309,7 +313,14 @@ private:
         u128 v = 0;
         if (p.kind == NodeKind::Int) parse_u128(p.tok.text, v);
         else if (p.kind == NodeKind::Bool) v = p.tok.text == "#t" ? 1 : 0;
-        else unsupported(p.tok, "string patterns");
+        else if (p.kind == NodeKind::Str) {
+            int lit = str_lit(p);
+            int c = emit(Op::StrEq, ptr_ty(), {val, lit}, new_reg(bool_ty()));
+            int ok = new_block();
+            terminate(Term::Br, c, ok, fail);
+            bb_ = ok;
+            return;
+        } else unsupported(p.tok, "string patterns");
         int k = emit_const(t, v);
         int c = emit(Op::Eq, t, {val, k}, new_reg(bool_ty()));
         int ok = new_block();
@@ -330,7 +341,7 @@ private:
             case NodeKind::Bool:
                 return emit_const(bool_ty(), n.tok.text == "#t" ? 1 : 0);
             case NodeKind::Str:
-                unsupported(n.tok, "strings outside of >>!");
+                return str_lit(n);
             case NodeKind::Name: {
                 if (n.ty.k == TK::Stream)
                     unsupported(n.tok, "a stream used as a value, take some first with n#");
@@ -391,6 +402,60 @@ private:
         emit(Op::Copy, t, {r}, d);
         vars_[name.decl] = d;
         return d;
+    }
+
+    int str_lit(Node& n) {
+        mod_.strings.push_back(decode(n.tok.text));
+        return emit(Op::StrAddr, ptr_ty(), {}, new_reg(ptr_ty()), mod_.strings.size() - 1);
+    }
+
+    // a count that is a variable can be negative, a literal can't be
+    void check_count(Node& cn, int c) {
+        IrTy t = reg_ty(c);
+        if (cn.kind == NodeKind::Int || !t.sign || t.is_bool) return;
+        int z = emit_const(t, 0);
+        int neg = emit(Op::Lt, t, {c, z}, new_reg(bool_ty()));
+        int bad = new_block(), ok = new_block();
+        terminate(Term::Br, neg, bad, ok);
+        bb_ = bad;
+        terminate(Term::Trap, -1, 2);  // to == 2 is the negative count message
+        bb_ = ok;
+    }
+
+    // [a..b], both ends included. an empty list when b is below a
+    int range(Node& n) {
+        if (n.kids.size() != 2) unsupported(n.tok, "finite ranges with a step like [1,3..9]");
+        IrTy et;
+        if (!elem_of(n.ty, et) || et.is_bool) unsupported(n.tok, "ranges of this element type");
+        if (is_wide(et)) unsupported(n.tok, "ranges of integers wider than 64 bits");
+        IrTy ut = ptr_ty();
+        int hi = expr(*n.kids[1]);
+        int lo = expr(*n.kids[0]);
+        if (lo < 0 || hi < 0) unsupported(n.tok, "a range end with no value");
+        // the count is worked out as u64, hi - lo is right for every 64 bit type that way
+        int cnt = new_reg(ut);
+        int zero = emit_const(ut, 0);
+        emit(Op::Copy, ut, {zero}, cnt);
+        int back = emit(Op::Lt, et, {hi, lo}, new_reg(bool_ty()));
+        int calc = new_block(), go = new_block();
+        terminate(Term::Br, back, go, calc);
+        bb_ = calc;
+        int diff = emit(Op::Sub, ut, {hi, lo}, new_reg(ut));
+        int one = emit_const(ut, 1);
+        int c1 = emit(Op::Add, ut, {diff, one}, new_reg(ut));
+        emit(Op::Copy, ut, {c1}, cnt);
+        terminate(Term::Jmp, -1, go);
+        bb_ = go;
+        int res = emit(Op::Alloc, et, {cnt}, new_reg(ptr_ty()));
+        int cur = new_reg(et);
+        emit(Op::Copy, et, {lo}, cur);
+        int step = emit_const(et, 1);
+        Loop l = loop_open(cnt);
+        emit(Op::LStore, et, {res, l.i, cur});
+        int nx = emit(Op::Add, et, {cur, step}, new_reg(et));
+        emit(Op::Copy, et, {nx}, cur);
+        loop_close(l);
+        return res;
     }
 
     // ---- loops ----
@@ -640,6 +705,7 @@ private:
         int c = expr(cn);
         if (c < 0) unsupported(cn.tok, "a count with no value");
         if (is_wide(reg_ty(c))) unsupported(cn.tok, "a count wider than 64 bits");
+        check_count(cn, c);
         int res = emit(Op::Alloc, d.out, {c}, new_reg(ptr_ty()));
         gen_loop(d, c, [&](int x, int i) { emit(Op::LStore, d.out, {res, i, x}); });
         return res;
@@ -653,6 +719,7 @@ private:
         int c = expr(cn);
         if (c < 0) unsupported(cn.tok, "a count with no value");
         if (is_wide(reg_ty(c))) unsupported(cn.tok, "a count wider than 64 bits");
+        check_count(cn, c);
         if (d.out.is_bool) unsupported(take_node.tok, "folding a stream of bools");
         IrTy et = d.out;
         int acc = new_reg(et);
@@ -684,6 +751,7 @@ private:
     }
 
     int list(Node& n) {
+        if (n.dots && n.has_end) return range(n);
         if (n.dots)
             unsupported(n.tok, n.has_end ? "finite ranges like [1..10]"
                                          : "a stream used as a value, take some first with n#");
@@ -823,6 +891,7 @@ private:
         int c = expr(cn);
         if (x < 0 || c < 0) unsupported(n.tok, "an operand with no value");
         if (is_wide(reg_ty(c))) unsupported(cn.tok, "a count wider than 64 bits");
+        check_count(cn, c);
         bool from_list = is_list(xn);
         IrTy et;
         if (from_list) {
@@ -846,6 +915,11 @@ private:
         int x = expr(xn);
         if (i < 0 || x < 0) unsupported(n.tok, "an operand with no value");
         IrTy et;
+        if (xn.ty.k == TK::Str) {
+            if (is_wide(reg_ty(i))) unsupported(idxn.tok, "an index wider than 64 bits");
+            IrTy byte{8, false, false};
+            return emit(Op::SLoad, byte, {x, i}, new_reg(byte));
+        }
         if (!is_list(xn) || !elem_of(xn.ty, et)) unsupported(n.tok, "indexing this");
         if (is_wide(reg_ty(i))) unsupported(idxn.tok, "an index wider than 64 bits");
         return emit(Op::LLoad, et, {x, i}, new_reg(et));
@@ -865,6 +939,10 @@ private:
             }
             int a = expr(arg);
             if (a < 0) unsupported(arg.tok, "printing something with no value");
+            if (arg.ty.k == TK::Str) {
+                emit(Op::PrintS, ptr_ty(), {a});
+                return -1;
+            }
             if (is_list(arg)) {
                 print_list(arg, a);
                 return -1;
@@ -886,7 +964,7 @@ private:
         if (k == Tok::Hash) {
             int a = expr(arg);
             if (a < 0) unsupported(arg.tok, "the length of something with no value");
-            if (!is_list(arg)) return emit_const(int_ty(), 1);
+            if (!is_list(arg) && arg.ty.k != TK::Str) return emit_const(int_ty(), 1);
             return emit(Op::LLen, ptr_ty(), {a}, new_reg(int_ty()));
         }
         unsupported(n.tok, "the verb '" + std::string(n.tok.text) + "' with one argument");
@@ -907,6 +985,10 @@ private:
         int b = expr(rn);
         int a = expr(ln);
         if (a < 0 || b < 0) unsupported(n.tok, "an operand with no value");
+        if (ln.ty.k == TK::Str || rn.ty.k == TK::Str) {
+            if (op != Op::Eq) unsupported(n.tok, "this verb on strings");
+            return emit(Op::StrEq, ptr_ty(), {a, b}, new_reg(bool_ty()));
+        }
         bool la = is_list(ln), lb = is_list(rn);
         if (!la && !lb) {
             IrTy t = reg_ty(a);

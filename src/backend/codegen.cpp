@@ -246,6 +246,16 @@ rt_bounds:
     mov eax, 60
     syscall
 
+rt_negcount:
+    mov edi, 2
+    lea rsi, [rip + rt_neg_msg]
+    mov edx, 21
+    mov eax, 1
+    syscall
+    mov edi, 1
+    mov eax, 60
+    syscall
+
 rt_lenerr:
     mov edi, 2
     lea rsi, [rip + rt_len_msg]
@@ -258,6 +268,7 @@ rt_lenerr:
 
 .section .rodata
 rt_oom_msg: .ascii "rill: out of memory\n"
+rt_neg_msg: .ascii "rill: negative count\n"
 rt_bounds_msg: .ascii "rill: index out of range\n"
 rt_len_msg: .ascii "rill: lists have different lengths\n"
 .section .bss
@@ -283,6 +294,16 @@ public:
             out_ += ".Lstr" + std::to_string(i) + ": .byte ";
             for (unsigned char c : m_.strings[i]) out_ += std::to_string(static_cast<int>(c)) + ", ";
             out_ += "10\n";  // print puts a newline after every value
+            // the same string as a value: length, then the bytes
+            out_ += ".Lsv" + std::to_string(i) + ": .quad " + std::to_string(m_.strings[i].size()) + "\n";
+            if (!m_.strings[i].empty()) {
+                out_ += ".byte ";
+                for (size_t k = 0; k < m_.strings[i].size(); ++k) {
+                    if (k) out_ += ", ";
+                    out_ += std::to_string(static_cast<int>(static_cast<unsigned char>(m_.strings[i][k])));
+                }
+                out_ += "\n";
+            }
         }
         if (!m_.globals.empty()) {
             out_ += ".section .bss\n.balign 16\n";
@@ -409,15 +430,19 @@ private:
 
     // lists are [length][items], items are 8 bytes or 16 for wide types
     static bool is_list_op(Op op) {
-        return op == Op::Alloc || op == Op::LLen || op == Op::LLoad || op == Op::LStore ||
+        return op == Op::StrAddr || op == Op::PrintS || op == Op::SLoad || op == Op::StrEq ||
+               op == Op::Alloc || op == Op::LLen || op == Op::LLoad || op == Op::LStore ||
                op == Op::PrintCh;
     }
 
     bool uses_heap() const {
         for (const Function& f : m_.fns)
             for (const Block& b : f.blocks)
+                if (b.term == Term::Trap && b.to == 2) return true;
+        for (const Function& f : m_.fns)
+            for (const Block& b : f.blocks)
                 for (const Instr& in : b.code)
-                    if (in.op == Op::Alloc || in.op == Op::LLen || in.op == Op::LLoad ||
+                    if (in.op == Op::SLoad || in.op == Op::Alloc || in.op == Op::LLen || in.op == Op::LLoad ||
                         in.op == Op::LStore)
                         return true;
         return false;
@@ -440,6 +465,51 @@ private:
                 line("mov qword ptr [rax], rcx");
                 store(in.dst);
                 return;
+            case Op::StrAddr:
+                line("lea rax, [rip + .Lsv" + std::to_string(static_cast<size_t>(in.imm)) + "]");
+                store(in.dst);
+                return;
+            case Op::PrintS:
+                load("rsi", in.args[0]);
+                line("mov rdx, qword ptr [rsi]");
+                line("add rsi, 8");
+                line("mov edi, 1");
+                line("mov eax, 1");
+                line("syscall");
+                line("push 10");
+                line("mov rsi, rsp");
+                line("mov edx, 1");
+                line("mov edi, 1");
+                line("mov eax, 1");
+                line("syscall");
+                line("add rsp, 8");
+                return;
+            case Op::SLoad:
+                load("rsi", in.args[0]);
+                load("rcx", in.args[1]);
+                line("cmp rcx, qword ptr [rsi]");
+                line("jae rt_bounds");
+                line("movzx eax, byte ptr [rsi + rcx + 8]");
+                store(in.dst);
+                return;
+            case Op::StrEq: {
+                // equal when the lengths match and every byte does. rax is 0 until then
+                std::string done = ".Lq" + std::to_string(lbl_++);
+                load("rsi", in.args[0]);
+                load("rdi", in.args[1]);
+                line("mov rcx, qword ptr [rsi]");
+                line("xor eax, eax");
+                line("cmp rcx, qword ptr [rdi]");
+                line("jne " + done);
+                line("add rsi, 8");
+                line("add rdi, 8");
+                line("test rcx, rcx");  // sets ZF for the empty string, repe won't run then
+                line("repe cmpsb");
+                line("sete al");
+                out_ += done + ":\n";
+                store(in.dst);
+                return;
+            }
             case Op::LLen:
                 load("rax", in.args[0]);
                 line("mov rax, qword ptr [rax]");
@@ -538,10 +608,26 @@ private:
             case Op::Div:
             case Op::Rem:
                 if (t.sign) {
+                    line("test rcx, rcx");
+                    line("jz rt_divzero");
                     line("cqo");
-                    line("idiv rcx");
+                    {
+                        int lb = lbl_++;
+                        std::string ok = ".Ld" + std::to_string(lb) + "a";
+                        std::string done = ".Ld" + std::to_string(lb) + "b";
+                        // x / -1 would crash idiv for the smallest i64, so do it by hand
+                        line("cmp rcx, -1");
+                        line("jne " + ok);
+                        line(in.op == Op::Rem ? "xor edx, edx" : "neg rax");
+                        line("jmp " + done);
+                        out_ += ok + ":\n";
+                        line("idiv rcx");
+                        out_ += done + ":\n";
+                    }
                 } else {
                     line("xor edx, edx");
+                    line("test rcx, rcx");
+                    line("jz rt_divzero");
                     line("div rcx");
                 }
                 if (in.op == Op::Rem) line("mov rax, rdx");
@@ -723,7 +809,7 @@ private:
                 line("syscall");
                 break;
             case Term::Trap:
-                line(b.to == 1 ? "jmp rt_lenerr" : "jmp rt_trap");
+                line(b.to == 1 ? "jmp rt_lenerr" : b.to == 2 ? "jmp rt_negcount" : "jmp rt_trap");
                 break;
             case Term::None:
                 line("ud2");  // lowering never leaves a block open, this is just in case
