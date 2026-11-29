@@ -10,10 +10,10 @@ That line squares the odd numbers, takes the first ten and sums them. The pipeli
 
 ## Features
 
-- Right-to-left evaluation, no precedence
+- Right-to-left evaluation
 - `i1` to `i128` and `u1` to `u128`, including `i67` and `u67`
 - Lists with elementwise operations, folds and ranges
-- Lazy infinite streams, fused into loops
+- Lazy infinite streams
 - Pattern-matching functions, with no `if` or `while`
 - Three keywords: `orbit`, `fixpoint`, `quiesce`
 - Strings, stdin and file I/O
