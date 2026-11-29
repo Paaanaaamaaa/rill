@@ -1,7 +1,5 @@
 # Rill
 
-Read it backwards.
-
 Rill is a small compiled language for Linux x86-64. It is dense and symbolic, evaluates right to left with no operator precedence, and has integers of any width from 1 to 128 bits. Programs compile to static executables that need no libc.
 
 ```
