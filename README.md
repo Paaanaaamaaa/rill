@@ -24,8 +24,7 @@ You need a C++20 compiler, CMake, and binutils (`as` and `ld`).
 
 ```
 cmake -S . -B build && cmake --build build
-./build/rill examples/tour.rill -o tour
-./tour
+./build/rill 
 ```
 
 Other modes: `rill --tokens|--ast|--sema|--types|--ir|--asm file.rill`
