@@ -87,7 +87,7 @@ bool binop(Tok k, Op& op, bool& cmp) {
         case Tok::Eq:      op = Op::Eq; cmp = true; return true;
         default:           return false;
     }
-} // String escapes were validated by the lexer
+} 
 
 std::string decode(std::string_view lit) {
     std::string out;
@@ -102,7 +102,7 @@ std::string decode(std::string_view lit) {
         else if (e == 't') out += '\t';
         else if (e == '0') out += '\0';
         else out += e;  
-    } // Lowering is where tree-shaped syntax becomes explicit 
+    }
     return out;
 }
 
