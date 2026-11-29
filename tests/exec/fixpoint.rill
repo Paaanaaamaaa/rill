@@ -1,0 +1,12 @@
+half :: x => x / 2
+>>! fixpoint half 100
+step :: x => (x + 100 / x) / 2
+>>! fixpoint step 100
+h : u67 => u67
+h :: x => x / 2
+>>! fixpoint h 36893488147419103232
+c : bool => bool
+c :: x => #t
+>>! fixpoint c #f
+n <~ 7
+>>! fixpoint half n

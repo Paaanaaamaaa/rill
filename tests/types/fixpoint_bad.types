@@ -1,0 +1,6 @@
+tests/types/fixpoint_bad.rill:2:14: error: fixpoint needs a function and a seed, like fixpoint f 1
+  >>! fixpoint 5
+               ^
+tests/types/fixpoint_bad.rill:3:14: error: fixpoint needs a function from a type to itself, 'g' goes from number to bool
+  >>! fixpoint g 1
+               ^

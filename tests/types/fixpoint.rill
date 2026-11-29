@@ -1,0 +1,5 @@
+half :: x => x / 2
+a <~ fixpoint half 100
+h : u8 => u8
+h :: x => x / 2
+b <~ fixpoint h 200

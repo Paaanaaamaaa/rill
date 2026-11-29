@@ -365,6 +365,7 @@ private:
                 for (auto& k : n.kids) last = expr(*k);
                 return last;
             }
+            case NodeKind::Fixpoint: return fixpoint(n);
             case NodeKind::Quiesce: {
                 int c = expr(*n.kids[0]);
                 if (c < 0) unsupported(n.tok, "quiesce with no value");
@@ -1029,6 +1030,34 @@ private:
         IrTy rt = f.ret;
         int dst = f.has_ret ? new_reg(rt) : -1;
         return emit(Op::Call, rt, std::move(args), dst, callee);
+    }
+
+    int fixpoint(Node& n) {
+        Node& e = *n.kids[0];
+        if (e.kind != NodeKind::Juxt || e.shape != Shape::Call || e.kids.size() != 2 ||
+            e.kids[0]->kind != NodeKind::Name || e.kids[0]->sym != Sym::Func)
+            unsupported(n.tok, "fixpoint needs a function and a seed");
+        Node& head = *e.kids[0];
+        auto it = fn_index_.find(head.decl);
+        if (it == fn_index_.end()) unsupported(head.tok, "fixpoint of a bound train");
+        int callee = it->second;
+        IrTy t;
+        if (!scalar(e.ty, t)) unsupported(n.tok, "fixpoint of lists, strings and the like");
+        int seed = expr(*e.kids[1]);
+        if (seed < 0) unsupported(e.kids[1]->tok, "a seed with no value");
+        int cur = new_reg(t);
+        emit(Op::Copy, t, {seed}, cur);
+        int head_b = new_block(), body = new_block(), done = new_block();
+        terminate(Term::Jmp, -1, head_b);
+        bb_ = head_b;
+        int nx = emit(Op::Call, t, {cur}, new_reg(t), callee);
+        int same = emit(Op::Eq, t, {nx, cur}, new_reg(bool_ty()));
+        terminate(Term::Br, same, done, body);
+        bb_ = body;
+        emit(Op::Copy, t, {nx}, cur);
+        terminate(Term::Jmp, -1, head_b);
+        bb_ = done;
+        return cur;
     }
 
     int match(Node& n) {

@@ -1,0 +1,3 @@
+g :: x => x > 3
+>>! fixpoint 5
+>>! fixpoint g 1

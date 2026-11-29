@@ -278,10 +278,29 @@ private:
             case NodeKind::Isomorph: def(n); return any_;
             case NodeKind::Orbit:    orbit(n); return any_;
             case NodeKind::Manifold: ex(*n.kids[1]); ex(*n.kids[2]); return any_;
-            case NodeKind::Fixpoint:
             case NodeKind::Quiesce:  ex(*n.kids[0]); return any_;
+            case NodeKind::Fixpoint: return fixpoint(n);
             default: return any_;  // Verb, Train, Lattice, Sig
         }
+    }
+
+    // fixpoint f seed: f has to take a T and give a T
+    int fixpoint(Node& n) {
+        Node& e = *n.kids[0];
+        int t = ex(e);
+        bool ok = e.kind == NodeKind::Juxt && e.shape == Shape::Call && e.kids.size() == 2 &&
+                  e.kids[0]->kind == NodeKind::Name && e.kids[0]->sym == Sym::Func &&
+                  fns_.count(e.kids[0]->decl);
+        if (!ok) {
+            err(where(e), "fixpoint needs a function and a seed, like fixpoint f 1");
+            return any_;
+        }
+        std::vector<int> sig = ts_[fns_.at(e.kids[0]->decl)].fn;
+        if (!unify(sig[0], sig.back()))
+            err(where(e), "fixpoint needs a function from a type to itself, '" +
+                          std::string(e.kids[0]->tok.text) + "' goes from " + show(sig[0]) +
+                          " to " + show(sig.back()));
+        return t;
     }
 
     int use_name(Node& n) {
