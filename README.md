@@ -1,106 +1,51 @@
 # Rill
 
+Read it backwards.
 
-Rill is an experimental programming language written in C++20. 
-## Language
+Rill is a small compiled language for Linux x86-64. It is dense and symbolic, evaluates right to left with no operator precedence, and has integers of any width from 1 to 128 bits. Programs compile to static executables that need no libc.
 
-This language uses a concise syntax built around functions, patterns, and verbs.
-
-### Functions
-
-Functions are defined using `::` and `=>`:
-
-```rill
-double :: x => x + x
+```
+>>! +/ 10 # *~ [1,3..]
 ```
 
-Multiple clauses can be used to define functions through pattern matching:
+That line squares the odd numbers, takes the first ten and sums them. The pipeline is fused into a single loop, so no list is built. It prints `1330`.
 
-```rill
-fib :: 0 => 0
-    :: 1 => 1
-    :: n => fib (n - 1) + fib (n - 2)
+## Features
+
+- Right-to-left evaluation, no precedence
+- `i1` to `i128` and `u1` to `u128`, including `i67` and `u67`
+- Lists with elementwise operations, folds and ranges
+- Lazy infinite streams, fused into loops
+- Pattern-matching functions, with no `if` or `while`
+- Three keywords: `orbit`, `fixpoint`, `quiesce`
+- Strings, stdin and file I/O
+
+## Build
+
+You need a C++20 compiler, CMake, and binutils (`as` and `ld`).
+
+```
+cmake -S . -B build && cmake --build build
+./build/rill examples/tour.rill -o tour
+./tour
 ```
 
-### Pattern Matching
+Other modes: `rill --tokens|--ast|--sema|--types|--ir|--asm file.rill`
 
-Expressions can be matched against patterns using `?|`:
+Run the tests with `tools/run_tests.sh`.
 
-```rill
-value ?| 0 => "zero"
-      | n => n
-```
+## Status
 
-### Lists and Ranges
+The compiler works for a subset of the language. Not done yet:
 
-Lists use square brackets:
+- Trains of verbs such as `+/ % #`, and the verbs `**`, `^`, `!`
+- Conversion between widths, and string to number
+- Functions as values, lists of lists
+- Freeing memory
+- Replacing `as` and `ld` with a native encoder
 
-```rill
-[1, 2, 3]
-```
+See `docs/` for the language reference and design notes.
 
-Range expressions are also supported:
+## Credits
 
-```rill
-[1..10]
-[1, 3..]
-```
-
-
-### Additional Constructs
-
-The language includes several experimental constructs:
-
-- `orbit`
-- `isomorph`
-- `lattice`
-- `manifold`
-
-These are part of Rill's ongoing exploration of alternative programming abstractions.
-
-## Compiler
-
-Rill is implemented as a compiler written in C++20.
-
-The compilation pipeline consists of:
-
-## Compilation Pipeline
-
-Rill compiles `.rill` source files into native x86-64 executables through a series of compiler stages.
-
-```mermaid
-flowchart TD
-    A(["Source Code<br/><code>.rill</code>"])
-    B["Lexer"]
-    C["Layout Processing"]
-    D["Parser & AST"]
-    E["Semantic Analysis"]
-    F["Type Inference"]
-    G["Intermediate Representation<br/><code>IR</code>"]
-    H["x86-64 Code Generation"]
-    I["Assembly & Linking"]
-    J(["Native Executable"])
-
-    A --> B
-    B --> C
-    C --> D
-    D --> E
-    E --> F
-    F --> G
-    G --> H
-    H --> I
-    I --> J
-
-    style A fill:#e8f0fe,color:#174ea6
-    style J fill:#e6f4ea,color:#137333
-    style G fill:#fef7e0,color:#7f4f00
-```
-
-
-## Development Status
-
-Dead.
-
-## Contributing
-
-Contributions, bug reports, and language-design discussions are not welcomed.
+Designed by [your name]. Built with AI assistance for much of the compiler code.
