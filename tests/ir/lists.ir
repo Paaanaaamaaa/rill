@@ -1,0 +1,35 @@
+fn main()
+b0:
+  v0 = const.i64 3
+  v1 = alloc.i64 v0
+  v2 = const.i64 3
+  v3 = const.i64 2
+  lstore.i64 v1, v3, v2
+  v4 = const.i64 2
+  v5 = const.i64 1
+  lstore.i64 v1, v5, v4
+  v6 = const.i64 1
+  v7 = const.i64 0
+  lstore.i64 v1, v7, v6
+  v8 = copy.u64 v1
+  v9 = llen.u64 v8
+  v11 = const.i64 0
+  v10 = copy.i64 v11
+  v12 = copy.i64 v9
+  jmp b1
+b1:
+  v13 = const.i64 0
+  v14 = gt.i64 v12, v13
+  br v14, b2, b3
+b2:
+  v15 = const.i64 1
+  v16 = sub.i64 v12, v15
+  v12 = copy.i64 v16
+  v17 = lload.i64 v8, v12
+  v18 = add.i64 v17, v10
+  v10 = copy.i64 v18
+  jmp b1
+b3:
+  print.i64 v10
+  v19 = const.i64 0
+  exit v19

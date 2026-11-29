@@ -22,6 +22,7 @@ rt_print_u:
     jnz .Lrt_u_loop
     lea rdx, [rsp + 32]
     sub rdx, rsi
+    sub rdx, r15
     mov edi, 1
     mov eax, 1
     syscall
@@ -48,6 +49,7 @@ rt_print_b:
     add rsi, 3
 .Lrt_b_go:
     mov edx, 3
+    sub rdx, r15
     mov edi, 1
     mov eax, 1
     syscall
@@ -152,6 +154,7 @@ rt_print_u128:
     jnz .Lrt_u128_loop
     lea rdx, [rsp + 48]
     sub rdx, r13
+    sub rdx, r15
     mov rsi, r13
     mov edi, 1
     mov eax, 1
@@ -185,6 +188,85 @@ rt_trap_msg: .ascii "rill: no pattern matched\n"
 rt_div_msg: .ascii "rill: division by zero\n"
 )";
 
+const char* HEAP_RUNTIME = R"(
+# bump allocator over mmap. in: rdi bytes. out: rax pointer. clobbers most registers
+rt_alloc:
+    add rdi, 15
+    and rdi, -16
+    mov rax, qword ptr [rip + rt_heap_cur]
+    lea rdx, [rax + rdi]
+    cmp rdx, qword ptr [rip + rt_heap_end]
+    ja .Lrt_al_grow
+    mov qword ptr [rip + rt_heap_cur], rdx
+    ret
+.Lrt_al_grow:
+    mov rsi, rdi
+    cmp rsi, 1048576
+    jae .Lrt_al_big
+    mov esi, 1048576
+.Lrt_al_big:
+    add rsi, 4095
+    and rsi, -4096
+    push rsi
+    push rdi
+    xor edi, edi
+    mov edx, 3
+    mov r10d, 34
+    mov r8, -1
+    xor r9d, r9d
+    mov eax, 9
+    syscall
+    pop rdi
+    pop rsi
+    cmp rax, -4095
+    jae rt_oom
+    lea rdx, [rax + rdi]
+    lea rcx, [rax + rsi]
+    mov qword ptr [rip + rt_heap_cur], rdx
+    mov qword ptr [rip + rt_heap_end], rcx
+    ret
+
+rt_oom:
+    mov edi, 2
+    lea rsi, [rip + rt_oom_msg]
+    mov edx, 20
+    mov eax, 1
+    syscall
+    mov edi, 1
+    mov eax, 60
+    syscall
+
+rt_bounds:
+    mov edi, 2
+    lea rsi, [rip + rt_bounds_msg]
+    mov edx, 25
+    mov eax, 1
+    syscall
+    mov edi, 1
+    mov eax, 60
+    syscall
+
+rt_lenerr:
+    mov edi, 2
+    lea rsi, [rip + rt_len_msg]
+    mov edx, 35
+    mov eax, 1
+    syscall
+    mov edi, 1
+    mov eax, 60
+    syscall
+
+.section .rodata
+rt_oom_msg: .ascii "rill: out of memory\n"
+rt_bounds_msg: .ascii "rill: index out of range\n"
+rt_len_msg: .ascii "rill: lists have different lengths\n"
+.section .bss
+.balign 8
+rt_heap_cur: .skip 8
+rt_heap_end: .skip 8
+.text
+)";
+
 bool wide(const IrTy& t) { return !t.is_bool && t.width > 64; }
 
 class Gen {
@@ -192,9 +274,10 @@ public:
     explicit Gen(const Module& m) : m_(m) {}
 
     bool run(std::string& out) {
-        out_ += ".intel_syntax noprefix\n.text\n.globl _start\n_start:\n    call rl_main\n    ud2\n";
+        out_ += ".intel_syntax noprefix\n.text\n.globl _start\n_start:\n    xor r15d, r15d\n    call rl_main\n    ud2\n";
         for (size_t i = 0; i < m_.fns.size(); ++i) function(static_cast<int>(i));
         out_ += RUNTIME;
+        if (uses_heap()) out_ += HEAP_RUNTIME;
         out_ += RODATA;
         for (size_t i = 0; i < m_.strings.size(); ++i) {
             out_ += ".Lstr" + std::to_string(i) + ": .byte ";
@@ -324,10 +407,88 @@ private:
         }
     }
 
+    // lists are [length][items], items are 8 bytes or 16 for wide types
+    static bool is_list_op(Op op) {
+        return op == Op::Alloc || op == Op::LLen || op == Op::LLoad || op == Op::LStore ||
+               op == Op::PrintCh;
+    }
+
+    bool uses_heap() const {
+        for (const Function& f : m_.fns)
+            for (const Block& b : f.blocks)
+                for (const Instr& in : b.code)
+                    if (in.op == Op::Alloc || in.op == Op::LLen || in.op == Op::LLoad ||
+                        in.op == Op::LStore)
+                        return true;
+        return false;
+    }
+
+    void list_op(const Instr& in) {
+        bool w = wide(in.ty);
+        switch (in.op) {
+            case Op::Alloc:
+                load("rcx", in.args[0]);
+                line("mov rax, rcx");
+                line("shr rax, 56");
+                line("jnz rt_oom");
+                line("mov rdi, rcx");
+                line(w ? "shl rdi, 4" : "shl rdi, 3");
+                line("add rdi, 8");
+                line("push rcx");
+                line("call rt_alloc");
+                line("pop rcx");
+                line("mov qword ptr [rax], rcx");
+                store(in.dst);
+                return;
+            case Op::LLen:
+                load("rax", in.args[0]);
+                line("mov rax, qword ptr [rax]");
+                store(in.dst);
+                return;
+            case Op::LLoad:
+            case Op::LStore:
+                load("rsi", in.args[0]);
+                load("rcx", in.args[1]);
+                line("cmp rcx, qword ptr [rsi]");
+                line("jae rt_bounds");
+                line(w ? "shl rcx, 4" : "shl rcx, 3");
+                line("lea rsi, [rsi + rcx + 8]");
+                if (in.op == Op::LLoad) {
+                    line("mov rax, qword ptr [rsi]");
+                    if (w) {
+                        line("mov rdx, qword ptr [rsi + 8]");
+                        store2(in.dst);
+                    } else {
+                        store(in.dst);
+                    }
+                } else {
+                    load("rax", in.args[2]);
+                    line("mov qword ptr [rsi], rax");
+                    if (w) {
+                        loadh("rax", in.args[2]);
+                        line("mov qword ptr [rsi + 8], rax");
+                    }
+                }
+                return;
+            case Op::PrintCh:
+                line("push " + std::to_string(static_cast<unsigned long long>(in.imm)));
+                line("mov rsi, rsp");
+                line("mov edx, 1");
+                line("mov edi, 1");
+                line("mov eax, 1");
+                line("syscall");
+                line("add rsp, 8");
+                return;
+            default:
+                return;
+        }
+    }
+
     void instr(const Instr& in) {
         // a call's type is the result type, so it has to be looked at before the width check
         if (in.op == Op::Call) { call(in); return; }
         if (in.op == Op::LoadG || in.op == Op::StoreG) { global(in); return; }
+        if (is_list_op(in.op)) { list_op(in); return; }
         if (wide(in.ty)) { wide_instr(in); return; }
 
         const IrTy& t = in.ty;
@@ -347,8 +508,11 @@ private:
                 store(in.dst);
                 return;
             case Op::Print:
+            case Op::PrintN:
                 load("rdi", in.args[0]);
+                if (in.op == Op::PrintN) line("mov r15d, 1");
                 line(t.is_bool ? "call rt_print_b" : t.sign ? "call rt_print_i" : "call rt_print_u");
+                if (in.op == Op::PrintN) line("xor r15d, r15d");
                 return;
             case Op::PrintStr:
                 line("lea rsi, [rip + .Lstr" + std::to_string(static_cast<size_t>(in.imm)) + "]");
@@ -425,9 +589,12 @@ private:
                 store2(in.dst);
                 return;
             case Op::Print:
+            case Op::PrintN:
                 load("rax", in.args[0]);
                 loadh("rdx", in.args[0]);
+                if (in.op == Op::PrintN) line("mov r15d, 1");
                 line(t.sign ? "call rt_print_i128" : "call rt_print_u128");
+                if (in.op == Op::PrintN) line("xor r15d, r15d");
                 return;
             case Op::Lt:
             case Op::Gt: {
@@ -556,7 +723,7 @@ private:
                 line("syscall");
                 break;
             case Term::Trap:
-                line("jmp rt_trap");
+                line(b.to == 1 ? "jmp rt_lenerr" : "jmp rt_trap");
                 break;
             case Term::None:
                 line("ud2");  // lowering never leaves a block open, this is just in case

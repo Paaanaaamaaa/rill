@@ -34,6 +34,12 @@ const char* op_name(Op op) {
         case Op::PrintStr: return "printstr";
         case Op::LoadG: return "loadg";
         case Op::StoreG: return "storeg";
+        case Op::Alloc: return "alloc";
+        case Op::LLen: return "llen";
+        case Op::LLoad: return "lload";
+        case Op::LStore: return "lstore";
+        case Op::PrintN: return "printn";
+        case Op::PrintCh: return "printch";
     }
     return "?";
 }
@@ -101,6 +107,8 @@ std::string ir_dump(const Module& m) {
                 } else if (in.op == Op::LoadG || in.op == Op::StoreG) {
                     out += "." + ty_str(in.ty) + " g" + u128_str(in.imm);
                     if (!in.args.empty()) out += ", " + args_str(in.args);
+                } else if (in.op == Op::PrintCh) {
+                    out += " " + u128_str(in.imm);
                 } else if (in.op == Op::PrintStr) {
                     out += " s" + u128_str(in.imm);
                 } else if (in.op == Op::Call) {
@@ -121,7 +129,7 @@ std::string ir_dump(const Module& m) {
                     out += "\n";
                     break;
                 case Term::Exit: out += "  exit " + vr(bl.val) + "\n"; break;
-                case Term::Trap: out += "  trap\n"; break;
+                case Term::Trap: out += bl.to == 1 ? "  trap length\n" : "  trap\n"; break;
                 case Term::None: out += "  <no terminator>\n"; break;
             }
         }

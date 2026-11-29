@@ -11,16 +11,67 @@ namespace {
 // thrown to get out of the statement we can't lower, caught in run()
 struct Abort {};
 
+IrTy int_ty() { return IrTy{64, true, false}; }
+IrTy ptr_ty() { return IrTy{64, false, false}; }
+IrTy bool_ty() { return IrTy{1, false, true}; }
+
+bool is_wide(const IrTy& t) { return !t.is_bool && t.width > 64; }
+
 bool scalar(const TySlot& s, IrTy& out) {
     if (s.k == TK::Int) {
         out = IrTy{s.width, s.sign, false};
         return true;
     }
     if (s.k == TK::Bool) {
-        out = IrTy{1, false, true};
+        out = bool_ty();
         return true;
     }
     return false;
+}
+
+// item type of a list, only numbers and bools for now
+bool elem_of(const TySlot& s, IrTy& out) {
+    if (s.k != TK::List) return false;
+    if (s.ek == TK::Int) {
+        out = IrTy{s.ewidth, s.esign, false};
+        return true;
+    }
+    if (s.ek == TK::Bool) {
+        out = bool_ty();
+        return true;
+    }
+    return false;
+}
+
+// what a parameter or result can be: a scalar, or a list (which is a pointer)
+bool value_ty(const TySlot& s, IrTy& out) {
+    if (scalar(s, out)) return true;
+    IrTy e;
+    if (elem_of(s, e)) {
+        out = ptr_ty();
+        return true;
+    }
+    return false;
+}
+
+bool is_list(const Node& n) { return n.ty.k == TK::List; }
+
+bool binop(Tok k, Op& op, bool& cmp) {
+    cmp = false;
+    switch (k) {
+        case Tok::Plus:    op = Op::Add; return true;
+        case Tok::Minus:   op = Op::Sub; return true;
+        case Tok::Star:    op = Op::Mul; return true;
+        case Tok::Slash:   op = Op::Div; return true;
+        case Tok::Percent: op = Op::Rem; return true;
+        case Tok::Amp:     op = Op::And; return true;
+        case Tok::Shl:     op = Op::Shl; return true;
+        case Tok::Shr:     op = Op::Shr; return true;
+        case Tok::Lt:      op = Op::Lt; cmp = true; return true;
+        case Tok::Gt:      op = Op::Gt; cmp = true; return true;
+        case Tok::Eq:      op = Op::Eq; cmp = true; return true;
+        default:           return false;
+    }
 }
 
 // lit still has its quotes. the lexer already checked the escapes
@@ -36,7 +87,7 @@ std::string decode(std::string_view lit) {
         if (e == 'n') out += '\n';
         else if (e == 't') out += '\t';
         else if (e == '0') out += '\0';
-        else out += e;  // handle \" and \\ escapes
+        else out += e;  // the quote and the backslash
     }
     return out;
 }
@@ -68,7 +119,7 @@ public:
             } catch (Abort&) {
             }
         }
-        int zero = emit_const(IrTy{64, true, false}, 0);
+        int zero = emit_const(int_ty(), 0);
         terminate(Term::Exit, zero);
 
         for (auto& n : program) {
@@ -82,6 +133,12 @@ public:
     }
 
 private:
+    struct Loop {
+        int i;     // the counter register
+        int head;  // where the loop test is
+        int done;  // where to carry on afterwards
+    };
+
     void err(const Token& t, const std::string& msg) {
         diags_.error(t.line, t.col, t.text.empty() ? 1 : static_cast<int>(t.text.size()), msg);
     }
@@ -130,220 +187,6 @@ private:
         b.other = other;
     }
 
-    void signature(Node& d, Function& f) {
-        f.name = std::string(d.tok.text);
-        f.nparams = d.arity;
-        const Node& first = *d.kids[0];
-        for (int i = 0; i < d.arity; ++i) {
-            const Node& p = *first.kids[static_cast<size_t>(i)];
-            IrTy t;
-            if (!scalar(p.ty, t)) {
-                err(p.tok, "not lowered yet: only numbers and bools can be parameters");
-                t = IrTy{64, true, false};
-            }
-            f.vregs.push_back(t);
-        }
-        f.has_ret = scalar(d.ty, f.ret);
-    }
-
-    void def(Node& d, int index) {
-        cur_ = index;
-        vars_.clear();
-        bb_ = new_block();
-        for (auto& c : d.kids) {
-            int next = new_block();
-            for (int i = 0; i < d.arity; ++i) check_pattern(*c->kids[static_cast<size_t>(i)], i, next);
-            int v = expr(*c->kids.back());
-            if (fn().has_ret) {
-                if (v < 0) unsupported(c->kids.back()->tok, "a body that gives no value");
-                terminate(Term::Ret, v);
-            } else {
-                terminate(Term::Ret);
-            }
-            bb_ = next;
-        }
-        terminate(Term::Trap);
-    }
-
-    // jumps to `fail` when the pattern doesn't match, otherwise carries on in a new block
-    void check_pattern(Node& p, int val, int fail) {
-        IrTy t = reg_ty(val);
-        if (p.kind == NodeKind::Name) {
-            if (p.tok.text == "_") return;
-            int d = new_reg(t);
-            emit(Op::Copy, t, {val}, d);
-            vars_[p.decl] = d;
-            return;
-        }
-        u128 v = 0;
-        if (p.kind == NodeKind::Int) parse_u128(p.tok.text, v);
-        else if (p.kind == NodeKind::Bool) v = p.tok.text == "#t" ? 1 : 0;
-        else unsupported(p.tok, "string patterns");
-        int k = emit_const(t, v);
-        int c = emit(Op::Eq, t, {val, k}, new_reg(IrTy{1, false, true}));
-        int ok = new_block();
-        terminate(Term::Br, c, ok, fail);
-        bb_ = ok;
-    }
-
-    // gives back the register holding the value, or -1 when there is no value
-    int expr(Node& n) {
-        switch (n.kind) {
-            case NodeKind::Int: {
-                IrTy t;
-                if (!scalar(n.ty, t)) unsupported(n.tok, "this number's type");
-                u128 v = 0;
-                parse_u128(n.tok.text, v);
-                return emit_const(t, v);
-            }
-            case NodeKind::Bool:
-                return emit_const(IrTy{1, false, true}, n.tok.text == "#t" ? 1 : 0);
-            case NodeKind::Str:
-                unsupported(n.tok, "strings outside of >>!");
-            case NodeKind::Name: {
-                bool value = n.sym == Sym::Val || n.sym == Sym::Mut || n.sym == Sym::Arg;
-                if (!value) unsupported(n.tok, "using '" + std::string(n.tok.text) + "' as a value");
-                auto g = globals_.find(n.decl);
-                if (g != globals_.end()) return load_global(g->second);
-                auto it = vars_.find(n.decl);
-                if (it == vars_.end()) unsupported(n.tok, "a top-level value that failed to lower");
-                return it->second;
-            }
-            case NodeKind::Bind:  return bind(n);
-            case NodeKind::Monad: return monad(n);
-            case NodeKind::Dyad:  return dyad(n);
-            case NodeKind::Juxt:  return call(n);
-            case NodeKind::Match: return match(n);
-            case NodeKind::Block: {
-                int last = -1;
-                for (auto& k : n.kids) last = expr(*k);
-                return last;
-            }
-            case NodeKind::Quiesce: {
-                int c = expr(*n.kids[0]);
-                if (c < 0) unsupported(n.tok, "quiesce with no value");
-                terminate(Term::Exit, c);
-                bb_ = new_block();  // anything after it is dead code, but it needs somewhere to go
-                return -1;
-            }
-            default:
-                unsupported(n.tok, "this kind of expression");
-        }
-    }
-
-    int bind(Node& n) {
-        Node& name = *n.kids[0];
-        if (name.sym == Sym::Func) unsupported(n.tok, "binding a train");
-        int r = expr(*n.kids[1]);
-        if (r < 0) unsupported(n.kids[1]->tok, "binding something that has no value");
-        IrTy t = reg_ty(r);
-        if (captured_.count(name.decl)) return set_global(n, name, r, t);
-        if (n.tok.kind == Tok::Assign) {
-            auto it = vars_.find(name.decl);
-            if (it == vars_.end()) unsupported(name.tok, "a function changing a top-level value");
-            emit(Op::Copy, t, {r}, it->second);
-            return it->second;
-        }
-        // always copy, so a name never shares a register with a mutable one
-        int d = new_reg(t);
-        emit(Op::Copy, t, {r}, d);
-        vars_[name.decl] = d;
-        return d;
-    }
-
-    int monad(Node& n) {
-        if (!n.adverb.empty()) unsupported(n.tok, "the adverb '" + std::string(n.adverb) + "'");
-        Node& arg = *n.kids[0];
-        if (n.tok.kind == Tok::Print) {
-            if (arg.kind == NodeKind::Str) {
-                mod_.strings.push_back(decode(arg.tok.text));
-                emit(Op::PrintStr, IrTy{}, {}, -1, mod_.strings.size() - 1);
-                return -1;
-            }
-            int a = expr(arg);
-            if (a < 0) unsupported(arg.tok, "printing something with no value");
-            emit(Op::Print, reg_ty(a), {a});
-            return -1;
-        }
-        if (n.tok.kind == Tok::Minus) {
-            int a = expr(arg);
-            if (a < 0) unsupported(arg.tok, "negating something with no value");
-            IrTy t = reg_ty(a);
-            return emit(Op::Neg, t, {a}, new_reg(t));
-        }
-        unsupported(n.tok, "the verb '" + std::string(n.tok.text) + "' with one argument");
-    }
-
-    int dyad(Node& n) {
-        if (!n.adverb.empty()) unsupported(n.tok, "the adverb '" + std::string(n.adverb) + "'");
-        Op op = Op::Add;
-        bool cmp = false;
-        switch (n.tok.kind) {
-            case Tok::Plus:    op = Op::Add; break;
-            case Tok::Minus:   op = Op::Sub; break;
-            case Tok::Star:    op = Op::Mul; break;
-            case Tok::Slash:   op = Op::Div; break;
-            case Tok::Percent: op = Op::Rem; break;
-            case Tok::Amp:     op = Op::And; break;
-            case Tok::Shl:     op = Op::Shl; break;
-            case Tok::Shr:     op = Op::Shr; break;
-            case Tok::Lt:      op = Op::Lt; cmp = true; break;
-            case Tok::Gt:      op = Op::Gt; cmp = true; break;
-            case Tok::Eq:      op = Op::Eq; cmp = true; break;
-            default:
-                unsupported(n.tok, "the verb '" + std::string(n.tok.text) + "' with two arguments");
-        }
-        // right side first, same direction the language reads
-        int b = expr(*n.kids[1]);
-        int a = expr(*n.kids[0]);
-        if (a < 0 || b < 0) unsupported(n.tok, "an operand with no value");
-        IrTy t = reg_ty(a);
-        return emit(op, t, {a, b}, new_reg(cmp ? IrTy{1, false, true} : t));
-    }
-
-    int call(Node& n) {
-        if (n.shape != Shape::Call) unsupported(n.tok, "lists and strands");
-        Node& head = *n.kids[0];
-        if (head.kind != NodeKind::Name || head.sym != Sym::Func) unsupported(n.tok, "calling this");
-        auto it = fn_index_.find(head.decl);
-        if (it == fn_index_.end()) unsupported(head.tok, "calling a bound train or a nested function");
-        int callee = it->second;
-
-        std::vector<int> args(n.kids.size() - 1);
-        for (size_t i = n.kids.size(); i-- > 1;) {
-            int a = expr(*n.kids[i]);
-            if (a < 0) unsupported(n.kids[i]->tok, "an argument with no value");
-            args[i - 1] = a;
-        }
-        const Function& f = mod_.fns[static_cast<size_t>(callee)];
-        IrTy rt = f.ret;
-        int dst = f.has_ret ? new_reg(rt) : -1;
-        return emit(Op::Call, rt, std::move(args), dst, callee);
-    }
-
-    int match(Node& n) {
-        int s = expr(*n.kids[0]);
-        if (s < 0) unsupported(n.kids[0]->tok, "matching on something with no value");
-        int join = new_block();
-        int res = -1;
-        for (size_t i = 1; i < n.kids.size(); ++i) {
-            Node& arm = *n.kids[i];
-            if (arm.kids.size() != 2) unsupported(arm.tok, "matching several values at once");
-            int next = new_block();
-            check_pattern(*arm.kids[0], s, next);
-            int v = expr(*arm.kids[1]);
-            if (v >= 0) {
-                if (res < 0) res = new_reg(reg_ty(v));
-                emit(Op::Copy, reg_ty(res), {v}, res);
-            }
-            terminate(Term::Jmp, -1, join);
-            bb_ = next;
-        }
-        terminate(Term::Trap);  // no arm matched
-        bb_ = join;
-        return res;
-    }
-
     // top-level names that a function reads or writes. main's registers are not
     // visible to functions, so these have to live in memory
     void find_captured(std::vector<NodePtr>& program) {
@@ -382,6 +225,451 @@ private:
         }
         emit(Op::StoreG, t, {r}, -1, static_cast<u128>(g));
         return r;
+    }
+
+    void signature(Node& d, Function& f) {
+        f.name = std::string(d.tok.text);
+        f.nparams = d.arity;
+        const Node& first = *d.kids[0];
+        for (int i = 0; i < d.arity; ++i) {
+            const Node& p = *first.kids[static_cast<size_t>(i)];
+            IrTy t;
+            if (!value_ty(p.ty, t)) {
+                err(p.tok, "not lowered yet: only numbers, bools and lists of them can be parameters");
+                t = int_ty();
+            }
+            f.vregs.push_back(t);
+        }
+        f.has_ret = value_ty(d.ty, f.ret);
+    }
+
+    void def(Node& d, int index) {
+        cur_ = index;
+        vars_.clear();
+        bb_ = new_block();
+        for (auto& c : d.kids) {
+            int next = new_block();
+            for (int i = 0; i < d.arity; ++i) check_pattern(*c->kids[static_cast<size_t>(i)], i, next);
+            int v = expr(*c->kids.back());
+            if (fn().has_ret) {
+                if (v < 0) unsupported(c->kids.back()->tok, "a body that gives no value");
+                terminate(Term::Ret, v);
+            } else {
+                terminate(Term::Ret);
+            }
+            bb_ = next;
+        }
+        terminate(Term::Trap);
+    }
+
+    // jumps to `fail` when the pattern doesn't match, otherwise carries on in a new block
+    void check_pattern(Node& p, int val, int fail) {
+        IrTy t = reg_ty(val);
+        if (p.kind == NodeKind::Name) {
+            if (p.tok.text == "_") return;
+            int d = new_reg(t);
+            emit(Op::Copy, t, {val}, d);
+            vars_[p.decl] = d;
+            return;
+        }
+        u128 v = 0;
+        if (p.kind == NodeKind::Int) parse_u128(p.tok.text, v);
+        else if (p.kind == NodeKind::Bool) v = p.tok.text == "#t" ? 1 : 0;
+        else unsupported(p.tok, "string patterns");
+        int k = emit_const(t, v);
+        int c = emit(Op::Eq, t, {val, k}, new_reg(bool_ty()));
+        int ok = new_block();
+        terminate(Term::Br, c, ok, fail);
+        bb_ = ok;
+    }
+
+    // gives back the register holding the value, or -1 when there is no value
+    int expr(Node& n) {
+        switch (n.kind) {
+            case NodeKind::Int: {
+                IrTy t;
+                if (!scalar(n.ty, t)) unsupported(n.tok, "this number's type");
+                u128 v = 0;
+                parse_u128(n.tok.text, v);
+                return emit_const(t, v);
+            }
+            case NodeKind::Bool:
+                return emit_const(bool_ty(), n.tok.text == "#t" ? 1 : 0);
+            case NodeKind::Str:
+                unsupported(n.tok, "strings outside of >>!");
+            case NodeKind::Name: {
+                bool value = n.sym == Sym::Val || n.sym == Sym::Mut || n.sym == Sym::Arg;
+                if (!value) unsupported(n.tok, "using '" + std::string(n.tok.text) + "' as a value");
+                auto g = globals_.find(n.decl);
+                if (g != globals_.end()) return load_global(g->second);
+                auto it = vars_.find(n.decl);
+                if (it == vars_.end()) unsupported(n.tok, "a top-level value that failed to lower");
+                return it->second;
+            }
+            case NodeKind::Bind:  return bind(n);
+            case NodeKind::Monad: return monad(n);
+            case NodeKind::Dyad:  return dyad(n);
+            case NodeKind::Juxt:  return juxt(n);
+            case NodeKind::List:  return list(n);
+            case NodeKind::Match: return match(n);
+            case NodeKind::Block: {
+                int last = -1;
+                for (auto& k : n.kids) last = expr(*k);
+                return last;
+            }
+            case NodeKind::Quiesce: {
+                int c = expr(*n.kids[0]);
+                if (c < 0) unsupported(n.tok, "quiesce with no value");
+                terminate(Term::Exit, c);
+                bb_ = new_block();  // anything after it is dead code, but it needs somewhere to go
+                return -1;
+            }
+            default:
+                unsupported(n.tok, "this kind of expression");
+        }
+    }
+
+    int bind(Node& n) {
+        Node& name = *n.kids[0];
+        if (name.sym == Sym::Func) unsupported(n.tok, "binding a train");
+        int r = expr(*n.kids[1]);
+        if (r < 0) unsupported(n.kids[1]->tok, "binding something that has no value");
+        IrTy t = reg_ty(r);
+        if (captured_.count(name.decl)) return set_global(n, name, r, t);
+        if (n.tok.kind == Tok::Assign) {
+            auto it = vars_.find(name.decl);
+            if (it == vars_.end()) unsupported(name.tok, "a function changing a top-level value");
+            emit(Op::Copy, t, {r}, it->second);
+            return it->second;
+        }
+        // always copy, so a name never shares a register with a mutable one
+        int d = new_reg(t);
+        emit(Op::Copy, t, {r}, d);
+        vars_[name.decl] = d;
+        return d;
+    }
+
+    // ---- loops ----
+
+    // runs the body for i in 0..count, the body block is current when this returns
+    Loop loop_open(int count) {
+        IrTy it = int_ty();
+        int i = new_reg(it);
+        int z = emit_const(it, 0);
+        emit(Op::Copy, it, {z}, i);
+        int head = new_block(), body = new_block(), done = new_block();
+        terminate(Term::Jmp, -1, head);
+        bb_ = head;
+        int c = emit(Op::Lt, it, {i, count}, new_reg(bool_ty()));
+        terminate(Term::Br, c, body, done);
+        bb_ = body;
+        return {i, head, done};
+    }
+
+    void loop_close(const Loop& l) {
+        IrTy it = int_ty();
+        int one = emit_const(it, 1);
+        int next = emit(Op::Add, it, {l.i, one}, new_reg(it));
+        emit(Op::Copy, it, {next}, l.i);
+        terminate(Term::Jmp, -1, l.head);
+        bb_ = l.done;
+    }
+
+    // ---- lists ----
+
+    // items are stored right to left, same direction everything else is evaluated
+    int build_list(Node& at, std::vector<Node*>& items) {
+        IrTy et;
+        if (!scalar(items[0]->ty, et)) unsupported(at.tok, "lists of this element type");
+        IrTy it = int_ty();
+        int count = emit_const(it, items.size());
+        int res = emit(Op::Alloc, et, {count}, new_reg(ptr_ty()));
+        for (size_t k = items.size(); k-- > 0;) {
+            int v = expr(*items[k]);
+            if (v < 0) unsupported(items[k]->tok, "a list item with no value");
+            int idx = emit_const(it, k);
+            emit(Op::LStore, et, {res, idx, v});
+        }
+        return res;
+    }
+
+    int list(Node& n) {
+        if (n.dots) unsupported(n.tok, "ranges and streams, they come next");
+        std::vector<Node*> items;
+        for (auto& k : n.kids) items.push_back(k.get());
+        return build_list(n, items);
+    }
+
+    void print_list(Node& listn, int p) {
+        IrTy et;
+        if (!elem_of(listn.ty, et)) unsupported(listn.tok, "lists of this element type");
+        IrTy it = int_ty();
+        int len = emit(Op::LLen, ptr_ty(), {p}, new_reg(it));
+        Loop l = loop_open(len);
+        // a space before every item except the first
+        int z = emit_const(it, 0);
+        int c = emit(Op::Gt, it, {l.i, z}, new_reg(bool_ty()));
+        int sp = new_block(), go = new_block();
+        terminate(Term::Br, c, sp, go);
+        bb_ = sp;
+        emit(Op::PrintCh, IrTy{}, {}, -1, 32);
+        terminate(Term::Jmp, -1, go);
+        bb_ = go;
+        int x = emit(Op::LLoad, et, {p, l.i}, new_reg(et));
+        emit(Op::PrintN, et, {x});
+        loop_close(l);
+        emit(Op::PrintCh, IrTy{}, {}, -1, 10);
+    }
+
+    // a list or a scalar on either side. two lists are zipped
+    int elementwise(Node& at, Op op, bool cmp, int a, int b, bool la, bool lb, const Node& shape) {
+        IrTy et;
+        if (!elem_of(shape.ty, et)) unsupported(at.tok, "lists of this element type");
+        int lena = -1, lenb = -1;
+        if (la) lena = emit(Op::LLen, ptr_ty(), {a}, new_reg(int_ty()));
+        if (lb) lenb = emit(Op::LLen, ptr_ty(), {b}, new_reg(int_ty()));
+        if (la && lb && a != b) {
+            int same = emit(Op::Eq, int_ty(), {lena, lenb}, new_reg(bool_ty()));
+            int ok = new_block(), bad = new_block();
+            terminate(Term::Br, same, ok, bad);
+            bb_ = bad;
+            terminate(Term::Trap, -1, 1);  // to == 1 is the length message
+            bb_ = ok;
+        }
+        int len = la ? lena : lenb;
+        IrTy rt = cmp ? bool_ty() : et;
+        int res = emit(Op::Alloc, rt, {len}, new_reg(ptr_ty()));
+        Loop l = loop_open(len);
+        int x = la ? emit(Op::LLoad, et, {a, l.i}, new_reg(et)) : a;
+        int y = lb ? emit(Op::LLoad, et, {b, l.i}, new_reg(et)) : b;
+        int z = emit(op, et, {x, y}, new_reg(rt));
+        emit(Op::LStore, rt, {res, l.i, z});
+        loop_close(l);
+        return res;
+    }
+
+    int map_neg(int a, IrTy et) {
+        int len = emit(Op::LLen, ptr_ty(), {a}, new_reg(int_ty()));
+        int res = emit(Op::Alloc, et, {len}, new_reg(ptr_ty()));
+        Loop l = loop_open(len);
+        int x = emit(Op::LLoad, et, {a, l.i}, new_reg(et));
+        int y = emit(Op::Neg, et, {x}, new_reg(et));
+        emit(Op::LStore, et, {res, l.i, y});
+        loop_close(l);
+        return res;
+    }
+
+    // +/ -/ */ go from the right, and start from 0 or 1 so an empty list works too
+    int fold(Node& n) {
+        Tok k = n.tok.kind;
+        if (k != Tok::Plus && k != Tok::Minus && k != Tok::Star)
+            unsupported(n.tok, "folding with '" + std::string(n.tok.text) + "'");
+        Op op = Op::Add;
+        bool cmp = false;
+        binop(k, op, cmp);
+        Node& arg = *n.kids[0];
+        int p = expr(arg);
+        if (p < 0) unsupported(arg.tok, "folding something with no value");
+        if (!is_list(arg)) return p;  // one value folds to itself
+        IrTy et;
+        if (!elem_of(arg.ty, et)) unsupported(arg.tok, "lists of this element type");
+        if (et.is_bool) unsupported(n.tok, "folding a list of bools");
+        IrTy it = int_ty();
+        int len = emit(Op::LLen, ptr_ty(), {p}, new_reg(it));
+        int acc = new_reg(et);
+        int id = emit_const(et, k == Tok::Star ? 1 : 0);
+        emit(Op::Copy, et, {id}, acc);
+        int i = new_reg(it);
+        emit(Op::Copy, it, {len}, i);
+        int head = new_block(), body = new_block(), done = new_block();
+        terminate(Term::Jmp, -1, head);
+        bb_ = head;
+        int z = emit_const(it, 0);
+        int c = emit(Op::Gt, it, {i, z}, new_reg(bool_ty()));
+        terminate(Term::Br, c, body, done);
+        bb_ = body;
+        int one = emit_const(it, 1);
+        int j = emit(Op::Sub, it, {i, one}, new_reg(it));
+        emit(Op::Copy, it, {j}, i);
+        int x = emit(Op::LLoad, et, {p, i}, new_reg(et));
+        int r = emit(op, et, {x, acc}, new_reg(et));
+        emit(Op::Copy, et, {r}, acc);
+        terminate(Term::Jmp, -1, head);
+        bb_ = done;
+        return acc;
+    }
+
+    // *~ x is x * x, on a list it is done item by item
+    int selfop(Node& n) {
+        Op op = Op::Add;
+        bool cmp = false;
+        if (!binop(n.tok.kind, op, cmp) || cmp)
+            unsupported(n.tok, "the adverb '~' on '" + std::string(n.tok.text) + "'");
+        Node& arg = *n.kids[0];
+        int a = expr(arg);
+        if (a < 0) unsupported(arg.tok, "an operand with no value");
+        if (!is_list(arg)) {
+            IrTy t = reg_ty(a);
+            return emit(op, t, {a, a}, new_reg(t));
+        }
+        return elementwise(n, op, false, a, a, true, true, arg);
+    }
+
+    // n # x
+    int take(Node& n) {
+        Node& cn = *n.kids[0];
+        Node& xn = *n.kids[1];
+        int x = expr(xn);
+        int c = expr(cn);
+        if (x < 0 || c < 0) unsupported(n.tok, "an operand with no value");
+        if (is_wide(reg_ty(c))) unsupported(cn.tok, "a count wider than 64 bits");
+        bool from_list = is_list(xn);
+        IrTy et;
+        if (from_list) {
+            if (!elem_of(xn.ty, et)) unsupported(xn.tok, "lists of this element type");
+        } else if (!scalar(xn.ty, et)) {
+            unsupported(xn.tok, "repeating this kind of value");
+        }
+        int res = emit(Op::Alloc, et, {c}, new_reg(ptr_ty()));
+        Loop l = loop_open(c);
+        int v = from_list ? emit(Op::LLoad, et, {x, l.i}, new_reg(et)) : x;
+        emit(Op::LStore, et, {res, l.i, v});
+        loop_close(l);
+        return res;
+    }
+
+    // x @ i
+    int at_index(Node& n) {
+        Node& xn = *n.kids[0];
+        Node& idxn = *n.kids[1];
+        int i = expr(idxn);
+        int x = expr(xn);
+        if (i < 0 || x < 0) unsupported(n.tok, "an operand with no value");
+        IrTy et;
+        if (!is_list(xn) || !elem_of(xn.ty, et)) unsupported(n.tok, "indexing this");
+        if (is_wide(reg_ty(i))) unsupported(idxn.tok, "an index wider than 64 bits");
+        return emit(Op::LLoad, et, {x, i}, new_reg(et));
+    }
+
+    int monad(Node& n) {
+        Tok k = n.tok.kind;
+        Node& arg = *n.kids[0];
+        if (n.adverb == "/") return fold(n);
+        if (n.adverb == "~") return selfop(n);
+        if (!n.adverb.empty()) unsupported(n.tok, "the adverb '" + std::string(n.adverb) + "'");
+        if (k == Tok::Print) {
+            if (arg.kind == NodeKind::Str) {
+                mod_.strings.push_back(decode(arg.tok.text));
+                emit(Op::PrintStr, IrTy{}, {}, -1, mod_.strings.size() - 1);
+                return -1;
+            }
+            int a = expr(arg);
+            if (a < 0) unsupported(arg.tok, "printing something with no value");
+            if (is_list(arg)) {
+                print_list(arg, a);
+                return -1;
+            }
+            emit(Op::Print, reg_ty(a), {a});
+            return -1;
+        }
+        if (k == Tok::Minus) {
+            int a = expr(arg);
+            if (a < 0) unsupported(arg.tok, "negating something with no value");
+            if (is_list(arg)) {
+                IrTy et;
+                if (!elem_of(arg.ty, et)) unsupported(arg.tok, "lists of this element type");
+                return map_neg(a, et);
+            }
+            IrTy t = reg_ty(a);
+            return emit(Op::Neg, t, {a}, new_reg(t));
+        }
+        if (k == Tok::Hash) {
+            int a = expr(arg);
+            if (a < 0) unsupported(arg.tok, "the length of something with no value");
+            if (!is_list(arg)) return emit_const(int_ty(), 1);
+            return emit(Op::LLen, ptr_ty(), {a}, new_reg(int_ty()));
+        }
+        unsupported(n.tok, "the verb '" + std::string(n.tok.text) + "' with one argument");
+    }
+
+    int dyad(Node& n) {
+        if (!n.adverb.empty()) unsupported(n.tok, "the adverb '" + std::string(n.adverb) + "'");
+        Tok k = n.tok.kind;
+        if (k == Tok::Hash) return take(n);
+        if (k == Tok::At) return at_index(n);
+        Op op = Op::Add;
+        bool cmp = false;
+        if (!binop(k, op, cmp))
+            unsupported(n.tok, "the verb '" + std::string(n.tok.text) + "' with two arguments");
+        Node& ln = *n.kids[0];
+        Node& rn = *n.kids[1];
+        // right side first, same direction the language reads
+        int b = expr(rn);
+        int a = expr(ln);
+        if (a < 0 || b < 0) unsupported(n.tok, "an operand with no value");
+        bool la = is_list(ln), lb = is_list(rn);
+        if (!la && !lb) {
+            IrTy t = reg_ty(a);
+            return emit(op, t, {a, b}, new_reg(cmp ? bool_ty() : t));
+        }
+        return elementwise(n, op, cmp, a, b, la, lb, la ? ln : rn);
+    }
+
+    int juxt(Node& n) {
+        if (n.shape == Shape::List) {
+            std::vector<Node*> items;
+            for (auto& k : n.kids) items.push_back(k.get());
+            return build_list(n, items);
+        }
+        if (n.shape == Shape::Unknown) unsupported(n.tok, "applying a function argument");
+        if (n.shape != Shape::Call && n.shape != Shape::CallStrand) unsupported(n.tok, "this juxtaposition");
+        Node& head = *n.kids[0];
+        if (head.kind != NodeKind::Name || head.sym != Sym::Func) unsupported(n.tok, "calling this");
+        auto it = fn_index_.find(head.decl);
+        if (it == fn_index_.end()) unsupported(head.tok, "calling a bound train or a nested function");
+        int callee = it->second;
+
+        std::vector<int> args;
+        if (n.shape == Shape::CallStrand) {
+            // sq 1 2 is sq applied to the list 1 2
+            std::vector<Node*> items;
+            for (size_t i = 1; i < n.kids.size(); ++i) items.push_back(n.kids[i].get());
+            args.push_back(build_list(n, items));
+        } else {
+            args.resize(n.kids.size() - 1);
+            for (size_t i = n.kids.size(); i-- > 1;) {
+                int a = expr(*n.kids[i]);
+                if (a < 0) unsupported(n.kids[i]->tok, "an argument with no value");
+                args[i - 1] = a;
+            }
+        }
+        const Function& f = mod_.fns[static_cast<size_t>(callee)];
+        IrTy rt = f.ret;
+        int dst = f.has_ret ? new_reg(rt) : -1;
+        return emit(Op::Call, rt, std::move(args), dst, callee);
+    }
+
+    int match(Node& n) {
+        int s = expr(*n.kids[0]);
+        if (s < 0) unsupported(n.kids[0]->tok, "matching on something with no value");
+        int join = new_block();
+        int res = -1;
+        for (size_t i = 1; i < n.kids.size(); ++i) {
+            Node& arm = *n.kids[i];
+            if (arm.kids.size() != 2) unsupported(arm.tok, "matching several values at once");
+            int next = new_block();
+            check_pattern(*arm.kids[0], s, next);
+            int v = expr(*arm.kids[1]);
+            if (v >= 0) {
+                if (res < 0) res = new_reg(reg_ty(v));
+                emit(Op::Copy, reg_ty(res), {v}, res);
+            }
+            terminate(Term::Jmp, -1, join);
+            bb_ = next;
+        }
+        terminate(Term::Trap);  // no arm matched
+        bb_ = join;
+        return res;
     }
 
     Diagnostics& diags_;

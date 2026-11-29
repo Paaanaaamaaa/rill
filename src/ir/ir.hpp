@@ -19,7 +19,8 @@ enum class Op {
     Add, Sub, Mul, Div, Rem, And, Shl, Shr, Neg,
     Lt, Gt, Eq,
     Call, Print, PrintStr,
-    LoadG, StoreG
+    LoadG, StoreG,
+    Alloc, LLen, LLoad, LStore, PrintN, PrintCh
 };
 
 struct Instr {

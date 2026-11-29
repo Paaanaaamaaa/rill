@@ -21,12 +21,15 @@ enum class Sym { None, Func, Val, Mut, Arg, Stream, Region, Type };
 enum class Shape { None, List, Call, CallStrand, Unknown };
 
 // the resolved type of a node, filled in by infer, only for what lowering needs
-enum class TK { None, Int, Bool, Str, Other };
+enum class TK { None, Int, Bool, Str, List, Stream, Other };
 
 struct TySlot {
     TK k = TK::None;
     bool sign = true;
     int width = 0;
+    TK ek = TK::None;  // List and Stream: the item type, only Int and Bool are filled in
+    bool esign = true;
+    int ewidth = 0;
 };
 
 struct Node;

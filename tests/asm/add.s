@@ -2,6 +2,7 @@
 .text
 .globl _start
 _start:
+    xor r15d, r15d
     call rl_main
     ud2
 
@@ -44,6 +45,7 @@ rt_print_u:
     jnz .Lrt_u_loop
     lea rdx, [rsp + 32]
     sub rdx, rsi
+    sub rdx, r15
     mov edi, 1
     mov eax, 1
     syscall
@@ -70,6 +72,7 @@ rt_print_b:
     add rsi, 3
 .Lrt_b_go:
     mov edx, 3
+    sub rdx, r15
     mov edi, 1
     mov eax, 1
     syscall
@@ -174,6 +177,7 @@ rt_print_u128:
     jnz .Lrt_u128_loop
     lea rdx, [rsp + 48]
     sub rdx, r13
+    sub rdx, r15
     mov rsi, r13
     mov edi, 1
     mov eax, 1

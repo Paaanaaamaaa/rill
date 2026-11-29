@@ -243,6 +243,14 @@ private:
             case K::Int:  s.k = TK::Int; s.sign = x.sign; s.width = x.width; break;
             case K::Bool: s.k = TK::Bool; break;
             case K::Str:  s.k = TK::Str; break;
+            case K::List:
+            case K::Stream: {
+                s.k = x.k == K::List ? TK::List : TK::Stream;
+                const T& e = ts_[find(x.elem)];
+                if (e.k == K::Int) { s.ek = TK::Int; s.esign = e.sign; s.ewidth = e.width; }
+                else if (e.k == K::Bool) s.ek = TK::Bool;
+                break;
+            }
             default:      s.k = TK::Other; break;
         }
         return s;
