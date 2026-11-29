@@ -871,6 +871,24 @@ private:
     }
 
     
+    int open_file(Node& n) {
+        Node& mode = *n.kids[0];
+        std::string m = mode.kind == NodeKind::Str ? decode(mode.tok.text) : std::string();
+        if (m != "r" && m != "w" && m != "a")
+            unsupported(mode.tok, "an open mode other than \"r\", \"w\" or \"a\"");
+        int flags = m == "r" ? 0 : m == "w" ? 577 : 1089;
+        int p = expr(*n.kids[1]);
+        if (p < 0) unsupported(n.kids[1]->tok, "a path with no value");
+        return emit(Op::Open, int_ty(), {p}, new_reg(int_ty()), flags);
+    }
+
+    int write_file(Node& n) {
+        int s = expr(*n.kids[1]);
+        int fd = expr(*n.kids[0]);
+        if (s < 0 || fd < 0) unsupported(n.tok, "an operand with no value");
+        return emit(Op::WriteS, int_ty(), {fd, s}, new_reg(int_ty()));
+    }
+
     int at_index(Node& n) {
         Node& xn = *n.kids[0];
         Node& idxn = *n.kids[1];
@@ -924,6 +942,12 @@ private:
             IrTy t = reg_ty(a);
             return emit(Op::Neg, t, {a}, new_reg(t));
         }
+        if (k == Tok::Read || k == Tok::Close) {
+            int a = expr(arg);
+            if (a < 0) unsupported(arg.tok, "a file descriptor with no value");
+            if (k == Tok::Read) return emit(Op::ReadLine, ptr_ty(), {a}, new_reg(ptr_ty()));
+            return emit(Op::Close, int_ty(), {a}, new_reg(int_ty()));
+        }
         if (k == Tok::Hash) {
             int a = expr(arg);
             if (a < 0) unsupported(arg.tok, "the length of something with no value");
@@ -938,6 +962,8 @@ private:
         Tok k = n.tok.kind;
         if (k == Tok::Hash) return take(n);
         if (k == Tok::At) return at_index(n);
+        if (k == Tok::Open) return open_file(n);
+        if (k == Tok::Print) return write_file(n);
         Op op = Op::Add;
         bool cmp = false;
         if (!binop(k, op, cmp))

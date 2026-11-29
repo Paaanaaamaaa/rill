@@ -9,7 +9,7 @@ bool is_verb(Tok k) {
         case Tok::Percent: case Tok::Hash: case Tok::Caret: case Tok::Bang:
         case Tok::Lt: case Tok::Gt: case Tok::Eq: case Tok::Amp:
         case Tok::At: case Tok::Power: case Tok::Shl: case Tok::Shr:
-        case Tok::Print: case Tok::Tilde:
+        case Tok::Print: case Tok::Tilde: case Tok::Read: case Tok::Open: case Tok::Close:
             return true;
         default:
             return false;

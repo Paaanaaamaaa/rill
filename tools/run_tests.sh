@@ -29,7 +29,9 @@ run_exec() {
     tmp=$(mktemp -d)
     for src in tests/exec/*.rill; do
         if "$bin" "$src" -o "$tmp/prog" > "$tmp/build.log" 2>&1; then
-            actual=$("$tmp/prog" 2>&1; echo "exit: $?")
+            input=/dev/null
+            [ -f "${src%.rill}.in" ] && input="${src%.rill}.in"
+            actual=$("$tmp/prog" < "$input" 2>&1; echo "exit: $?")
         else
             actual="build failed: $(cat "$tmp/build.log")"
         fi

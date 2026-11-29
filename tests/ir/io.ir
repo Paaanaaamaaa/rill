@@ -1,0 +1,15 @@
+fn main()
+b0:
+  v0 = straddr s0
+  v1 = open.i64 v0, 577
+  v2 = copy.i64 v1
+  v3 = straddr s1
+  v4 = writes.i64 v2, v3
+  print.i64 v4
+  v5 = readline.u64 v2
+  prints.u64 v5
+  v6 = const.i64 0
+  exit v6
+
+str s0 = "/tmp/x"
+str s1 = "hi"

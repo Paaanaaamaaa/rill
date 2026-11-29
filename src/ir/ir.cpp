@@ -44,6 +44,10 @@ const char* op_name(Op op) {
         case Op::PrintS: return "prints";
         case Op::SLoad: return "sload";
         case Op::StrEq: return "streq";
+        case Op::Open: return "open";
+        case Op::Close: return "close";
+        case Op::ReadLine: return "readline";
+        case Op::WriteS: return "writes";
     }
     return "?";
 }
@@ -111,6 +115,8 @@ std::string ir_dump(const Module& m) {
                 } else if (in.op == Op::LoadG || in.op == Op::StoreG) {
                     out += "." + ty_str(in.ty) + " g" + u128_str(in.imm);
                     if (!in.args.empty()) out += ", " + args_str(in.args);
+                } else if (in.op == Op::Open) {
+                    out += "." + ty_str(in.ty) + " " + args_str(in.args) + ", " + u128_str(in.imm);
                 } else if (in.op == Op::StrAddr) {
                     out += " s" + u128_str(in.imm);
                 } else if (in.op == Op::PrintCh) {

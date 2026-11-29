@@ -180,6 +180,77 @@ rt_print_i128:
     jmp rt_print_u128
 )";
 
+const char* IO_RUNTIME = R"(
+rt_open:
+    mov rcx, qword ptr [rdi]
+    cmp rcx, 4095
+    ja .Lrt_open_long
+    push rbp
+    mov rbp, rsp
+    sub rsp, 4112
+    mov rdx, rsi
+    lea rsi, [rdi + 8]
+    mov rdi, rsp
+    rep movsb
+    mov byte ptr [rdi], 0
+    mov rdi, rsp
+    mov rsi, rdx
+    mov edx, 420
+    mov eax, 2
+    syscall
+    leave
+    ret
+.Lrt_open_long:
+    mov rax, -36
+    ret
+
+rt_close:
+    mov eax, 3
+    syscall
+    ret
+
+rt_writes:
+    mov rdx, qword ptr [rsi]
+    add rsi, 8
+    mov eax, 1
+    syscall
+    ret
+)";
+
+const char* READ_RUNTIME = R"(
+rt_readline:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 65536
+    mov r12, rdi
+    xor r13d, r13d
+.Lrt_rl_loop:
+    cmp r13, 65535
+    jae .Lrt_rl_done
+    mov rdi, r12
+    lea rsi, [rsp + r13]
+    mov edx, 1
+    xor eax, eax
+    syscall
+    cmp rax, 1
+    jne .Lrt_rl_done
+    inc r13
+    cmp byte ptr [rsp + r13 - 1], 10
+    jne .Lrt_rl_loop
+.Lrt_rl_done:
+    lea rdi, [r13 + 8]
+    call rt_alloc
+    mov qword ptr [rax], r13
+    lea rdi, [rax + 8]
+    mov r8, rax
+    mov rsi, rsp
+    mov rcx, r13
+    rep movsb
+    mov rax, r8
+    leave
+    ret
+)";
+
 const char* RODATA = R"(
 .section .rodata
 rt_minus: .ascii "-"
@@ -289,6 +360,8 @@ public:
         for (size_t i = 0; i < m_.fns.size(); ++i) function(static_cast<int>(i));
         out_ += RUNTIME;
         if (uses_heap()) out_ += HEAP_RUNTIME;
+        if (uses_any({Op::Open, Op::Close, Op::WriteS})) out_ += IO_RUNTIME;
+        if (uses_any({Op::ReadLine})) out_ += READ_RUNTIME;
         out_ += RODATA;
         for (size_t i = 0; i < m_.strings.size(); ++i) {
             out_ += ".Lstr" + std::to_string(i) + ": .byte ";
@@ -436,7 +509,7 @@ private:
         for (const Function& f : m_.fns)
             for (const Block& b : f.blocks)
                 for (const Instr& in : b.code)
-                    if (in.op == Op::SLoad || in.op == Op::Alloc || in.op == Op::LLen || in.op == Op::LLoad ||
+                    if (in.op == Op::ReadLine || in.op == Op::SLoad || in.op == Op::Alloc || in.op == Op::LLen || in.op == Op::LLoad ||
                         in.op == Op::LStore)
                         return true;
         return false;
@@ -547,10 +620,48 @@ private:
         }
     }
 
+    static bool is_io_op(Op op) {
+        return op == Op::Open || op == Op::Close || op == Op::ReadLine || op == Op::WriteS;
+    }
+
+    bool uses_any(std::initializer_list<Op> ops) const {
+        for (const Function& f : m_.fns)
+            for (const Block& b : f.blocks)
+                for (const Instr& in : b.code)
+                    for (Op o : ops)
+                        if (in.op == o) return true;
+        return false;
+    }
+
+    void io_op(const Instr& in) {
+        switch (in.op) {
+            case Op::Open:
+                load("rdi", in.args[0]);
+                line("mov esi, " + std::to_string(static_cast<unsigned long long>(in.imm)));
+                line("call rt_open");
+                break;
+            case Op::Close:
+                load("rdi", in.args[0]);
+                line("call rt_close");
+                break;
+            case Op::ReadLine:
+                load("rdi", in.args[0]);
+                line("call rt_readline");
+                break;
+            default:
+                load("rdi", in.args[0]);
+                load("rsi", in.args[1]);
+                line("call rt_writes");
+                break;
+        }
+        store(in.dst);
+    }
+
     void instr(const Instr& in) {
         if (in.op == Op::Call) { call(in); return; }
         if (in.op == Op::LoadG || in.op == Op::StoreG) { global(in); return; }
         if (is_list_op(in.op)) { list_op(in); return; }
+        if (is_io_op(in.op)) { io_op(in); return; }
         if (wide(in.ty)) { wide_instr(in); return; }
 
         const IrTy& t = in.ty;

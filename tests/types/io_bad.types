@@ -1,0 +1,18 @@
+tests/types/io_bad.rill:1:6: error: the mode must be the literal "r", "w" or "a"
+  a <~ "x" @? 5
+       ^^^
+tests/types/io_bad.rill:1:10: error: a path is a string, got number
+  a <~ "x" @? 5
+           ^^
+tests/types/io_bad.rill:2:6: error: the mode must be the literal "r", "w" or "a"
+  b <~ "q" @? "p"
+       ^^^
+tests/types/io_bad.rill:4:6: error: a file descriptor is an i64, got u8
+  d <~ <? c
+       ^^
+tests/types/io_bad.rill:5:8: error: only strings can be written, got number
+  e <~ 1 >>! 2
+         ^^^
+tests/types/io_bad.rill:6:6: error: a file descriptor is an i64, got str
+  f <~ !? "s"
+       ^^

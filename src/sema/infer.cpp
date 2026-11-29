@@ -341,9 +341,17 @@ private:
         return container(K::Stream, first);
     }
 
+    void fd_check(const Token& at, int t) {
+        if (!unify(t, i64_)) err(at, "a file descriptor is an i64, got " + show(t));
+    }
+
     int monad(Node& n) {
         int t = ex(*n.kids[0]);
         Tok op = n.tok.kind;
+        if (n.adverb.empty() && (op == Tok::Read || op == Tok::Close)) {
+            fd_check(n.tok, t);
+            return op == Tok::Read ? str_ : i64_;
+        }
         if (n.adverb == "/") return fold(n, t);
         if (!n.adverb.empty()) {
             if (n.adverb == "~" && arith_tok(op)) return t;
@@ -386,6 +394,8 @@ private:
         int r = ex(*n.kids[1]);
         if (!n.adverb.empty()) return any_;
         switch (n.tok.kind) {
+            case Tok::Open:  return open_ty(n, r);
+            case Tok::Print: return write_ty(n, l, r);
             case Tok::Hash: return take(n, l, r);
             case Tok::At:   return index(n, l, r);
             case Tok::Lt: case Tok::Gt: case Tok::Eq:
@@ -429,6 +439,21 @@ private:
         if (!unify(e, o))
             err(n.tok, "'" + op + "' needs both sides the same type, got " + show(a) + " and " + show(b));
         return container(kc, compare ? bool_ : e);
+    }
+
+    int open_ty(Node& n, int r) {
+        const Node& m = *n.kids[0];
+        std::string mode = m.kind == NodeKind::Str ? std::string(m.tok.text) : std::string();
+        if (mode != "\"r\"" && mode != "\"w\"" && mode != "\"a\"")
+            err(m.tok, "the mode must be the literal \"r\", \"w\" or \"a\"");
+        if (!unify(r, str_)) err(n.tok, "a path is a string, got " + show(r));
+        return i64_;
+    }
+
+    int write_ty(Node& n, int l, int r) {
+        fd_check(n.tok, l);
+        if (!unify(r, str_)) err(n.tok, "only strings can be written, got " + show(r));
+        return i64_;
     }
 
     int take(Node& n, int l, int r) {

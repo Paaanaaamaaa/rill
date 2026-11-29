@@ -1,0 +1,24 @@
+w <~ "w" @? "/tmp/rill_files_test.txt"
+>>! w > 2
+>>! w >>! "one\n"
+>>! w >>! "two\n"
+>>! !? w
+r <~ "r" @? "/tmp/rill_files_test.txt"
+a <~ <? r
+b <~ <? r
+c <~ <? r
+>>! a
+>>! #a
+>>! #b
+>>! #c
+>>! !? r
+x <~ "a" @? "/tmp/rill_files_test.txt"
+>>! x >>! "three\n"
+>>! !? x
+y <~ "r" @? "/tmp/rill_files_test.txt"
+>>! #(<? y)
+>>! #(<? y)
+>>! #(<? y)
+>>! #(<? y)
+bad <~ "r" @? "/nonexistent/file"
+>>! bad < 0
