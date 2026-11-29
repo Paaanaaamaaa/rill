@@ -1,5 +1,6 @@
 #include "ir/lower.hpp"
 #include <string>
+#include <functional>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -32,6 +33,20 @@ bool scalar(const TySlot& s, IrTy& out) {
 // item type of a list, only numbers and bools for now
 bool elem_of(const TySlot& s, IrTy& out) {
     if (s.k != TK::List) return false;
+    if (s.ek == TK::Int) {
+        out = IrTy{s.ewidth, s.esign, false};
+        return true;
+    }
+    if (s.ek == TK::Bool) {
+        out = bool_ty();
+        return true;
+    }
+    return false;
+}
+
+// item type of a stream, same rules as elem_of
+bool stream_elem(const TySlot& s, IrTy& out) {
+    if (s.k != TK::Stream) return false;
     if (s.ek == TK::Int) {
         out = IrTy{s.ewidth, s.esign, false};
         return true;
@@ -133,6 +148,25 @@ public:
     }
 
 private:
+    // one step applied to every item of a stream
+    struct Stage {
+        enum Mode { Negate, Self, Scalar } mode = Scalar;
+        Op op = Op::Add;
+        int other = -1;           // Scalar: register of the plain value
+        bool other_left = false;  // Scalar: the plain value is the left operand
+        IrTy in, out;
+    };
+
+    // where the items come from, and what happens to each one on the way out
+    struct StreamDesc {
+        int fn = 0;                 // the function it was made in, its registers only exist there
+        IrTy et, out;               // item type at the source, and after the stages
+        int start = -1, step = -1;  // [a,b..]: first item and the difference
+        Node* orbit = nullptr;      // or an orbit, then seeds is the starting state
+        std::vector<int> seeds;
+        std::vector<Stage> stages;
+    };
+
     struct Loop {
         int i;     // the counter register
         int head;  // where the loop test is
@@ -298,6 +332,8 @@ private:
             case NodeKind::Str:
                 unsupported(n.tok, "strings outside of >>!");
             case NodeKind::Name: {
+                if (n.ty.k == TK::Stream)
+                    unsupported(n.tok, "a stream used as a value, take some first with n#");
                 bool value = n.sym == Sym::Val || n.sym == Sym::Mut || n.sym == Sym::Arg;
                 if (!value) unsupported(n.tok, "using '" + std::string(n.tok.text) + "' as a value");
                 auto g = globals_.find(n.decl);
@@ -311,6 +347,7 @@ private:
             case NodeKind::Dyad:  return dyad(n);
             case NodeKind::Juxt:  return juxt(n);
             case NodeKind::List:  return list(n);
+            case NodeKind::Orbit: orbit_def(n); return -1;
             case NodeKind::Match: return match(n);
             case NodeKind::Block: {
                 int last = -1;
@@ -332,6 +369,13 @@ private:
     int bind(Node& n) {
         Node& name = *n.kids[0];
         if (name.sym == Sym::Func) unsupported(n.tok, "binding a train");
+        if (n.kids[1]->ty.k == TK::Stream) {
+            if (n.tok.kind != Tok::Bind) unsupported(n.tok, "a mutable stream");
+            StreamDesc d = stream_of(*n.kids[1]);
+            freeze(d);
+            streams_[name.decl] = d;
+            return -1;
+        }
         int r = expr(*n.kids[1]);
         if (r < 0) unsupported(n.kids[1]->tok, "binding something that has no value");
         IrTy t = reg_ty(r);
@@ -375,6 +419,252 @@ private:
         bb_ = l.done;
     }
 
+    // ---- streams ----
+
+    // a stream is never stored. a pipeline like  +/ 10 # *~ [1,3..]  becomes one loop that makes
+    // each item, pushes it through the stages and hands it to whatever consumes it. a stream
+    // bound to a name keeps its description and runs again from the start at every use
+
+    int snapshot(int r) {
+        IrTy t = reg_ty(r);
+        int c = new_reg(t);
+        return emit(Op::Copy, t, {r}, c);
+    }
+
+    // copy the registers a description reads, so a later ~! can't change a stream under it
+    void freeze(StreamDesc& d) {
+        if (d.start >= 0) d.start = snapshot(d.start);
+        if (d.step >= 0) d.step = snapshot(d.step);
+        for (int& s : d.seeds) s = snapshot(s);
+        for (Stage& st : d.stages)
+            if (st.other >= 0) st.other = snapshot(st.other);
+    }
+
+    std::vector<Node*> orbit_names(Node& state) {
+        std::vector<Node*> v;
+        if (state.kind == NodeKind::Name) v.push_back(&state);
+        else for (auto& k : state.kids) v.push_back(k.get());
+        return v;
+    }
+
+    // with several state values the seed and the step are written as strands
+    std::vector<Node*> orbit_parts(Node& x, size_t names) {
+        std::vector<Node*> v;
+        if (names > 1 && x.kind == NodeKind::Juxt) for (auto& k : x.kids) v.push_back(k.get());
+        else v.push_back(&x);
+        return v;
+    }
+
+    void orbit_def(Node& n) {
+        std::vector<Node*> names = orbit_names(*n.kids[1]);
+        std::vector<Node*> seeds = orbit_parts(*n.kids[0], names.size());
+        std::vector<Node*> steps = orbit_parts(*n.kids[2], names.size());
+        if (seeds.size() != names.size() || steps.size() != names.size())
+            unsupported(n.tok, "an orbit whose seed and step don't match its state");
+        StreamDesc d;
+        d.fn = cur_;
+        d.orbit = &n;
+        d.seeds.resize(names.size());
+        for (size_t i = names.size(); i-- > 0;) {
+            int r = expr(*seeds[i]);
+            if (r < 0 || is_list(*seeds[i]))
+                unsupported(seeds[i]->tok, "an orbit state that is not a single value");
+            d.seeds[i] = r;
+        }
+        d.et = reg_ty(d.seeds[0]);
+        d.out = d.et;
+        freeze(d);
+        if (n.decl >= 0) streams_[n.decl] = d;
+    }
+
+    StreamDesc stream_of(Node& n) {
+        switch (n.kind) {
+            case NodeKind::List:  return stream_source(n);
+            case NodeKind::Monad: return stream_monad(n);
+            case NodeKind::Dyad:  return stream_dyad(n);
+            case NodeKind::Name: {
+                auto it = streams_.find(n.decl);
+                if (it == streams_.end()) unsupported(n.tok, "this stream");
+                if (it->second.fn != cur_) unsupported(n.tok, "a stream defined outside this function");
+                return it->second;
+            }
+            default:
+                unsupported(n.tok, "this kind of stream");
+        }
+    }
+
+    // [a..] and [a,b..]
+    StreamDesc stream_source(Node& n) {
+        if (!n.dots || n.has_end) unsupported(n.tok, "this kind of stream");
+        if (n.kids.size() > 2) unsupported(n.tok, "a stream with more than two start values");
+        IrTy et;
+        if (!stream_elem(n.ty, et) || et.is_bool) unsupported(n.tok, "streams of this element type");
+        StreamDesc d;
+        d.fn = cur_;
+        d.et = et;
+        d.out = et;
+        int second = -1;
+        if (n.kids.size() == 2) second = expr(*n.kids[1]);
+        int first = expr(*n.kids[0]);
+        if (first < 0 || (n.kids.size() == 2 && second < 0))
+            unsupported(n.tok, "a stream start with no value");
+        d.start = first;
+        d.step = second < 0 ? emit_const(et, 1) : emit(Op::Sub, et, {second, first}, new_reg(et));
+        return d;
+    }
+
+    // *~ s and -s
+    StreamDesc stream_monad(Node& n) {
+        Tok k = n.tok.kind;
+        Stage st;
+        if (n.adverb == "~") {
+            Op op = Op::Add;
+            bool cmp = false;
+            if (!binop(k, op, cmp) || cmp)
+                unsupported(n.tok, "the adverb '~' on '" + std::string(n.tok.text) + "'");
+            st.mode = Stage::Self;
+            st.op = op;
+        } else if (n.adverb.empty() && k == Tok::Minus) {
+            st.mode = Stage::Negate;
+        } else {
+            unsupported(n.tok, "this verb on a stream");
+        }
+        StreamDesc d = stream_of(*n.kids[0]);
+        if (d.out.is_bool) unsupported(n.tok, "arithmetic on a stream of bools");
+        st.in = d.out;
+        st.out = d.out;
+        d.stages.push_back(st);
+        return d;
+    }
+
+    // a stream with one plain value, on either side
+    StreamDesc stream_dyad(Node& n) {
+        Op op = Op::Add;
+        bool cmp = false;
+        if (!n.adverb.empty() || !binop(n.tok.kind, op, cmp))
+            unsupported(n.tok, "this verb on a stream");
+        Node& ln = *n.kids[0];
+        Node& rn = *n.kids[1];
+        bool sl = ln.ty.k == TK::Stream, sr = rn.ty.k == TK::Stream;
+        if (sl && sr) unsupported(n.tok, "zipping two streams");
+        Node& sn = sl ? ln : rn;
+        Node& on = sl ? rn : ln;
+        if (is_list(on)) unsupported(n.tok, "a stream together with a list");
+        // right side first, same as everywhere else
+        StreamDesc d;
+        int other;
+        if (sl) {
+            other = expr(on);
+            d = stream_of(sn);
+        } else {
+            d = stream_of(sn);
+            other = expr(on);
+        }
+        if (other < 0) unsupported(on.tok, "an operand with no value");
+        if (d.out.is_bool) unsupported(n.tok, "arithmetic on a stream of bools");
+        Stage st;
+        st.mode = Stage::Scalar;
+        st.op = op;
+        st.other = other;
+        st.other_left = !sl;
+        st.in = d.out;
+        st.out = cmp ? bool_ty() : d.out;
+        d.stages.push_back(st);
+        d.out = st.out;
+        return d;
+    }
+
+    int apply_stage(const Stage& s, int x) {
+        switch (s.mode) {
+            case Stage::Negate:
+                return emit(Op::Neg, s.in, {x}, new_reg(s.in));
+            case Stage::Self:
+                return emit(s.op, s.in, {x, x}, new_reg(s.out));
+            case Stage::Scalar: {
+                int a = s.other_left ? s.other : x;
+                int b = s.other_left ? x : s.other;
+                return emit(s.op, s.in, {a, b}, new_reg(s.out));
+            }
+        }
+        return x;
+    }
+
+    // runs body(item, index) for the first `count` items. the body block is where the
+    // consumer's code goes, the loop is closed here
+    void gen_loop(const StreamDesc& d, int count, const std::function<void(int, int)>& body) {
+        std::vector<int> st;
+        std::vector<Node*> names, steps;
+        if (d.orbit) {
+            names = orbit_names(*d.orbit->kids[1]);
+            steps = orbit_parts(*d.orbit->kids[2], names.size());
+            for (int s : d.seeds) {
+                int r = new_reg(reg_ty(s));
+                emit(Op::Copy, reg_ty(s), {s}, r);
+                st.push_back(r);
+            }
+        } else {
+            int r = new_reg(d.et);
+            emit(Op::Copy, d.et, {d.start}, r);
+            st.push_back(r);
+        }
+        Loop l = loop_open(count);
+        int x = st[0];
+        for (const Stage& s : d.stages) x = apply_stage(s, x);
+        body(x, l.i);
+
+        if (d.orbit) {
+            for (size_t j = 0; j < names.size(); ++j)
+                if (names[j]->tok.text != "_") vars_[names[j]->decl] = st[j];
+            // every new value is worked out before any state register changes. they go
+            // through a copy because a step like  b a  hands back the state registers themselves
+            std::vector<int> nxt(names.size());
+            for (size_t j = names.size(); j-- > 0;) {
+                int v = expr(*steps[j]);
+                if (v < 0) unsupported(steps[j]->tok, "an orbit step with no value");
+                int tmp = new_reg(reg_ty(v));
+                emit(Op::Copy, reg_ty(v), {v}, tmp);
+                nxt[j] = tmp;
+            }
+            for (size_t j = 0; j < names.size(); ++j) emit(Op::Copy, reg_ty(st[j]), {nxt[j]}, st[j]);
+        } else {
+            int nx = emit(Op::Add, d.et, {st[0], d.step}, new_reg(d.et));
+            emit(Op::Copy, d.et, {nx}, st[0]);
+        }
+        loop_close(l);
+    }
+
+    // n # stream, as a list
+    int take_stream(Node& n) {
+        Node& cn = *n.kids[0];
+        StreamDesc d = stream_of(*n.kids[1]);
+        int c = expr(cn);
+        if (c < 0) unsupported(cn.tok, "a count with no value");
+        if (is_wide(reg_ty(c))) unsupported(cn.tok, "a count wider than 64 bits");
+        int res = emit(Op::Alloc, d.out, {c}, new_reg(ptr_ty()));
+        gen_loop(d, c, [&](int x, int i) { emit(Op::LStore, d.out, {res, i, x}); });
+        return res;
+    }
+
+    // +/ and */ of n # stream, no list in between. only for the folds where the order of
+    // the items doesn't matter
+    int fold_stream(Node& take_node, Op op, int ident) {
+        Node& cn = *take_node.kids[0];
+        StreamDesc d = stream_of(*take_node.kids[1]);
+        int c = expr(cn);
+        if (c < 0) unsupported(cn.tok, "a count with no value");
+        if (is_wide(reg_ty(c))) unsupported(cn.tok, "a count wider than 64 bits");
+        if (d.out.is_bool) unsupported(take_node.tok, "folding a stream of bools");
+        IrTy et = d.out;
+        int acc = new_reg(et);
+        int id = emit_const(et, ident);
+        emit(Op::Copy, et, {id}, acc);
+        gen_loop(d, c, [&](int x, int) {
+            int r = emit(op, et, {x, acc}, new_reg(et));
+            emit(Op::Copy, et, {r}, acc);
+        });
+        return acc;
+    }
+
     // ---- lists ----
 
     // items are stored right to left, same direction everything else is evaluated
@@ -394,7 +684,9 @@ private:
     }
 
     int list(Node& n) {
-        if (n.dots) unsupported(n.tok, "ranges and streams, they come next");
+        if (n.dots)
+            unsupported(n.tok, n.has_end ? "finite ranges like [1..10]"
+                                         : "a stream used as a value, take some first with n#");
         std::vector<Node*> items;
         for (auto& k : n.kids) items.push_back(k.get());
         return build_list(n, items);
@@ -468,6 +760,9 @@ private:
         bool cmp = false;
         binop(k, op, cmp);
         Node& arg = *n.kids[0];
+        if ((k == Tok::Plus || k == Tok::Star) && arg.kind == NodeKind::Dyad &&
+            arg.tok.kind == Tok::Hash && arg.adverb.empty() && arg.kids[1]->ty.k == TK::Stream)
+            return fold_stream(arg, op, k == Tok::Star ? 1 : 0);
         int p = expr(arg);
         if (p < 0) unsupported(arg.tok, "folding something with no value");
         if (!is_list(arg)) return p;  // one value folds to itself
@@ -517,6 +812,11 @@ private:
 
     // n # x
     int take(Node& n) {
+        if (n.kids[1]->ty.k == TK::Stream) return take_stream(n);
+        return take_list(n);
+    }
+
+    int take_list(Node& n) {
         Node& cn = *n.kids[0];
         Node& xn = *n.kids[1];
         int x = expr(xn);
@@ -677,6 +977,7 @@ private:
     std::unordered_map<int, int> fn_index_;  // declaration id of a def -> index in mod_.fns
     std::unordered_set<int> captured_;       // top-level names that a function uses
     std::unordered_map<int, int> globals_;   // declaration id -> index in mod_.globals
+    std::unordered_map<int, StreamDesc> streams_;  // streams bound to a name, run again at every use
     std::unordered_map<int, int> vars_;      // declaration id -> register, per function
     int cur_ = 0;
     int bb_ = 0;

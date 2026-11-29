@@ -1,0 +1,11 @@
+sumsq : i64 => i64
+sumsq :: n => +/ n # *~ [1..]
+
+firstn : i64 => [i64]
+firstn :: n => n # [5,10..]
+
+>>! sumsq 10
+>>! firstn 4
+v <~ 3 # [1..]
+>>! v
+>>! #v

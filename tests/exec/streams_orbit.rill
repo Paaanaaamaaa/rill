@@ -1,0 +1,13 @@
+orbit fib <~ 0 1 => (a b) => b (a+b)
+>>! 10 # fib
+>>! +/ 10 # fib
+>>! 5 # *~ fib
+orbit pow <~ 1 => x => x * 2
+>>! 8 # pow
+>>! +/ 8 # pow
+big : u67 <~ 1
+orbit p <~ big => x => x + x
+>>! +/ 70 # p
+>>! 3 # p
+orbit sw <~ 1 2 => (a b) => b a
+>>! 5 # sw

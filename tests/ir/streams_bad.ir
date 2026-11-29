@@ -1,0 +1,15 @@
+tests/ir/streams_bad.rill:2:5: error: not lowered yet: a stream used as a value, take some first with n#
+  >>! s
+      ^
+tests/ir/streams_bad.rill:3:6: error: not lowered yet: finite ranges like [1..10]
+  t <~ [1..10]
+       ^
+tests/ir/streams_bad.rill:4:3: error: not lowered yet: a mutable stream
+  u <~! [1,2..]
+    ^^^
+tests/ir/streams_bad.rill:7:8: error: not lowered yet: zipping two streams
+  v <~ s + s
+         ^
+tests/ir/streams_bad.rill:6:15: error: not lowered yet: a stream defined outside this function
+  f :: n => n # o
+                ^
