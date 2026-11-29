@@ -1,4 +1,5 @@
 %% this is how you write a comment
+>>! "write something: "
 name <~ <? 0 %% this is you record input
 >>! name %% this is how you print something
 fact : u67 => u67
