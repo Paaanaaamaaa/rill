@@ -1,0 +1,22 @@
+%% Rill highlighting test file
+
+fact : u64 => u64
+fact 0 => 1
+fact n => n * fact (n - 1)
+
+sum : [u64] => u64
+sum xs => +/ xs
+
+answer : u64 <~ 6
+truth : bool <~ #t
+message : str <~ "hello\nRill"
+
+orbit
+fixpoint
+quiesce
+
+%% Operator coverage
+x <~! 10
+x ~! x + 1
+x >>!
+stream <~ 0 ..

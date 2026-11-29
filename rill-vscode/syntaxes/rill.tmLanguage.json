@@ -1,0 +1,168 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Rill",
+  "scopeName": "source.rill",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#function-declaration"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#identifiers"
+    },
+    {
+      "include": "#punctuation"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "name": "comment.line.double-percent.rill",
+      "begin": "%%",
+      "end": "$"
+    },
+    "strings": {
+      "name": "string.quoted.double.rill",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.rill",
+          "match": "\\\\(?:n|t|\"|\\\\|0)"
+        },
+        {
+          "name": "invalid.illegal.escape.rill",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.rill",
+          "match": "#(?:t|f)(?![A-Za-z0-9_])"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.rill",
+          "match": "\\b(?:bool|str|[iu][0-9]+)\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.rill",
+          "match": "\\b(?:orbit|fixpoint|quiesce)\\b"
+        }
+      ]
+    },
+    "function-declaration": {
+      "name": "meta.function.definition.rill",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*::)",
+      "captures": {
+        "0": {
+          "name": "entity.name.function.rill"
+        }
+      }
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.integer.rill",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.binding.rill",
+          "match": "<~!|<~|~!"
+        },
+        {
+          "name": "keyword.operator.declaration.rill",
+          "match": "::|=>"
+        },
+        {
+          "name": "keyword.operator.match.rill",
+          "match": "\\?\\|"
+        },
+        {
+          "name": "keyword.operator.io.rill",
+          "match": ">>!|<\\?|@\\?|!\\?"
+        },
+        {
+          "name": "keyword.operator.stream.rill",
+          "match": "\\.\\.|#|@"
+        },
+        {
+          "name": "keyword.operator.arithmetic.rill",
+          "match": "\\*\\*|<<|>>|[+*/%&^~-]"
+        },
+        {
+          "name": "keyword.operator.comparison.rill",
+          "match": "[<>=]"
+        },
+        {
+          "name": "keyword.operator.logical.rill",
+          "match": "[|!]"
+        }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        {
+          "name": "variable.language.wildcard.rill",
+          "match": "\\b_\\b"
+        },
+        {
+          "name": "variable.other.rill",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.separator.rill",
+          "match": ","
+        },
+        {
+          "name": "punctuation.section.group.begin.rill",
+          "match": "[([{]"
+        },
+        {
+          "name": "punctuation.section.group.end.rill",
+          "match": "[)\\]}]"
+        },
+        {
+          "name": "punctuation.separator.type.rill",
+          "match": ":"
+        }
+      ]
+    }
+  }
+}

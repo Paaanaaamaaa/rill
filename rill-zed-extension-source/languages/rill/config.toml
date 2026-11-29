@@ -1,0 +1,6 @@
+name = "Rill"
+grammar = "rill"
+path_suffixes = ["rill"]
+line_comments = ["%%"]
+tab_size = 4
+hard_tabs = false
