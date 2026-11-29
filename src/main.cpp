@@ -16,6 +16,7 @@
 
 namespace {
 
+    // The assembler command goes through a shell, so filenames need a little bit of safty.
 std::string sh_quote(const std::string& s) {
     std::string o = "'";
     for (char c : s) {
@@ -31,7 +32,7 @@ int usage() {
     return 2;
 }
 
-// temporary: as and ld do the last two steps until we have our own encoder
+// this is temproary. as and ld do the last two steps until i have my own encoder.
 int assemble(const std::string& text, const std::string& out) {
     std::string s = out + ".s", o = out + ".o";
     {
@@ -53,7 +54,8 @@ int assemble(const std::string& text, const std::string& out) {
     return 0;
 }
 
-}  // namespace
+}  
+// inspect the requested mode before starting the compiler pipeline.
 
 int main(int argc, char** argv) {
     std::vector<std::string> a(argv + 1, argv + argc);
@@ -91,7 +93,7 @@ int main(int argc, char** argv) {
         return diags.any() ? 1 : 0;
     }
 
-    // no point parsing a file the lexer already rejected
+    // no point in parsing a file the lexer will already reject.
     if (diags.any()) {
         diags.print(src, std::cerr);
         return 1;
@@ -99,13 +101,13 @@ int main(int argc, char** argv) {
     auto tree = rill::Parser(toks, diags).parse();
 
     if (mode == "--ast" || mode == "--sema") {
-        // a tree with parse errors in it would only cause fake sema errors
+        // a tree with parse errors in it will only cause fake sema errors
         if (mode == "--sema" && !diags.any()) rill::analyze(tree, diags);
         for (const auto& n : tree) std::cout << rill::dump(*n, mode == "--sema") << '\n';
         diags.print(src, std::cerr);
         return diags.any() ? 1 : 0;
-    }
-
+    } // if there is a error then that's your fault. it works fine on my side.
+// Type inference only runs after name analysis is clean.
     if (!diags.any()) rill::analyze(tree, diags);
     std::vector<std::string> lines;
     if (!diags.any()) lines = rill::infer(tree, diags);

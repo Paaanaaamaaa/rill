@@ -9,7 +9,7 @@
 namespace rill {
 namespace {
 
-// thrown to get out of the statement we can't lower, caught in run()
+// Stop lowering the current path after reporting an unsupported construct.
 struct Abort {};
 
 IrTy int_ty() { return IrTy{64, true, false}; }
@@ -18,6 +18,7 @@ IrTy bool_ty() { return IrTy{1, false, true}; }
 
 bool is_wide(const IrTy& t) { return !t.is_bool && t.width > 64; }
 
+// Ask whether a semantic type can be represented as one backend scalar.
 bool scalar(const TySlot& s, IrTy& out) {
     if (s.k == TK::Int) {
         out = IrTy{s.width, s.sign, false};
@@ -30,7 +31,7 @@ bool scalar(const TySlot& s, IrTy& out) {
     return false;
 }
 
-// item type of a list, only numbers and bools for now
+// item type of a list. for now only numbers
 bool elem_of(const TySlot& s, IrTy& out) {
     if (s.k != TK::List) return false;
     if (s.ek == TK::Int) {
@@ -44,7 +45,7 @@ bool elem_of(const TySlot& s, IrTy& out) {
     return false;
 }
 
-// item type of a stream, same rules as elem_of
+// item type of a stream.
 bool stream_elem(const TySlot& s, IrTy& out) {
     if (s.k != TK::Stream) return false;
     if (s.ek == TK::Int) {
@@ -58,7 +59,8 @@ bool stream_elem(const TySlot& s, IrTy& out) {
     return false;
 }
 
-// what a parameter or result can be: a scalar, or a list (which is a pointer)
+// this is for what a parameter or result can be
+//  a scalar, or a list (which is a pointer)
 bool value_ty(const TySlot& s, IrTy& out) {
     if (scalar(s, out)) return true;
     if (s.k == TK::Str) {
@@ -73,6 +75,7 @@ bool value_ty(const TySlot& s, IrTy& out) {
     return false;
 }
 
+// Translate surface tokens into IR opcodes
 bool is_list(const Node& n) { return n.ty.k == TK::List; }
 
 bool binop(Tok k, Op& op, bool& cmp) {
@@ -91,9 +94,10 @@ bool binop(Tok k, Op& op, bool& cmp) {
         case Tok::Eq:      op = Op::Eq; cmp = true; return true;
         default:           return false;
     }
-}
+} // String escapes were validated by the lexer
+// now turn their spelling into actual bytes
 
-// lit still has its quotes. the lexer already checked the escapes
+// lit still has its quotes and the lexer already checked the escapes
 std::string decode(std::string_view lit) {
     std::string out;
     for (size_t i = 1; i + 1 < lit.size(); ++i) {
@@ -106,8 +110,9 @@ std::string decode(std::string_view lit) {
         if (e == 'n') out += '\n';
         else if (e == 't') out += '\t';
         else if (e == '0') out += '\0';
-        else out += e;  // the quote and the backslash
-    }
+        else out += e;  
+    } // Lowering is where tree-shaped syntax becomes explicit 
+    // registers and control-flow blocks
     return out;
 }
 
@@ -119,7 +124,7 @@ public:
         mod_.fns.emplace_back();
         mod_.fns[0].name = "main";
         find_captured(program);
-        // every function exists before any body is lowered, so calls can point forward
+        // every function exists before any body is lowered
         for (auto& n : program) {
             if (n->kind != NodeKind::Def && n->kind != NodeKind::Isomorph) continue;
             fn_index_[n->decl] = static_cast<int>(mod_.fns.size());
@@ -156,25 +161,25 @@ private:
     struct Stage {
         enum Mode { Negate, Self, Scalar } mode = Scalar;
         Op op = Op::Add;
-        int other = -1;           // Scalar: register of the plain value
-        bool other_left = false;  // Scalar: the plain value is the left operand
+        int other = -1;           
+        bool other_left = false;  
         IrTy in, out;
     };
 
     // where the items come from, and what happens to each one on the way out
     struct StreamDesc {
-        int fn = 0;                 // the function it was made in, its registers only exist there
-        IrTy et, out;               // item type at the source, and after the stages
-        int start = -1, step = -1;  // [a,b..]: first item and the difference
-        Node* orbit = nullptr;      // or an orbit, then seeds is the starting state
+        int fn = 0;               
+        IrTy et, out;               
+        int start = -1, step = -1;  
+        Node* orbit = nullptr;      
         std::vector<int> seeds;
         std::vector<Stage> stages;
     };
 
     struct Loop {
-        int i;     // the counter register
-        int head;  // where the loop test is
-        int done;  // where to carry on afterwards
+        int i;     
+        int head;  
+        int done;  
     };
 
     void err(const Token& t, const std::string& msg) {
@@ -225,8 +230,9 @@ private:
         b.other = other;
     }
 
-    // top-level names that a function reads or writes. main's registers are not
-    // visible to functions, so these have to live in memory
+  
+    // main's registers are not
+    // visible to functions so these have to live in memory
     void find_captured(std::vector<NodePtr>& program) {
         std::unordered_set<int> top;
         for (auto& n : program) {
@@ -249,7 +255,6 @@ private:
         return emit(Op::LoadG, t, {}, r, static_cast<u128>(g));
     }
 
-    // the first <~ makes the cell, a later ~! writes to the same one
     int set_global(Node& n, Node& name, int r, IrTy t) {
         int g;
         auto it = globals_.find(name.decl);
@@ -300,7 +305,7 @@ private:
         terminate(Term::Trap);
     }
 
-    // jumps to `fail` when the pattern doesn't match, otherwise carries on in a new block
+   
     void check_pattern(Node& p, int val, int fail) {
         IrTy t = reg_ty(val);
         if (p.kind == NodeKind::Name) {
@@ -328,7 +333,6 @@ private:
         bb_ = ok;
     }
 
-    // gives back the register holding the value, or -1 when there is no value
     int expr(Node& n) {
         switch (n.kind) {
             case NodeKind::Int: {
@@ -370,7 +374,7 @@ private:
                 int c = expr(*n.kids[0]);
                 if (c < 0) unsupported(n.tok, "quiesce with no value");
                 terminate(Term::Exit, c);
-                bb_ = new_block();  // anything after it is dead code, but it needs somewhere to go
+                bb_ = new_block();  // anything after it is dead code
                 return -1;
             }
             default:
@@ -398,7 +402,7 @@ private:
             emit(Op::Copy, t, {r}, it->second);
             return it->second;
         }
-        // always copy, so a name never shares a register with a mutable one
+      
         int d = new_reg(t);
         emit(Op::Copy, t, {r}, d);
         vars_[name.decl] = d;
@@ -410,7 +414,6 @@ private:
         return emit(Op::StrAddr, ptr_ty(), {}, new_reg(ptr_ty()), mod_.strings.size() - 1);
     }
 
-    // a count that is a variable can be negative, a literal can't be
     void check_count(Node& cn, int c) {
         IrTy t = reg_ty(c);
         if (cn.kind == NodeKind::Int || !t.sign || t.is_bool) return;
@@ -419,11 +422,10 @@ private:
         int bad = new_block(), ok = new_block();
         terminate(Term::Br, neg, bad, ok);
         bb_ = bad;
-        terminate(Term::Trap, -1, 2);  // to == 2 is the negative count message
+        terminate(Term::Trap, -1, 2); 
         bb_ = ok;
     }
 
-    // [a..b], both ends included. an empty list when b is below a
     int range(Node& n) {
         if (n.kids.size() != 2) unsupported(n.tok, "finite ranges with a step like [1,3..9]");
         IrTy et;
@@ -433,7 +435,6 @@ private:
         int hi = expr(*n.kids[1]);
         int lo = expr(*n.kids[0]);
         if (lo < 0 || hi < 0) unsupported(n.tok, "a range end with no value");
-        // the count is worked out as u64, hi - lo is right for every 64 bit type that way
         int cnt = new_reg(ut);
         int zero = emit_const(ut, 0);
         emit(Op::Copy, ut, {zero}, cnt);
@@ -459,9 +460,7 @@ private:
         return res;
     }
 
-    // ---- loops ----
-
-    // runs the body for i in 0..count, the body block is current when this returns
+ // this is loop
     Loop loop_open(int count) {
         IrTy it = int_ty();
         int i = new_reg(it);
@@ -484,12 +483,7 @@ private:
         terminate(Term::Jmp, -1, l.head);
         bb_ = l.done;
     }
-
-    // ---- streams ----
-
-    // a stream is never stored. a pipeline like  +/ 10 # *~ [1,3..]  becomes one loop that makes
-    // each item, pushes it through the stages and hands it to whatever consumes it. a stream
-    // bound to a name keeps its description and runs again from the start at every use
+// streams
 
     int snapshot(int r) {
         IrTy t = reg_ty(r);
@@ -497,7 +491,6 @@ private:
         return emit(Op::Copy, t, {r}, c);
     }
 
-    // copy the registers a description reads, so a later ~! can't change a stream under it
     void freeze(StreamDesc& d) {
         if (d.start >= 0) d.start = snapshot(d.start);
         if (d.step >= 0) d.step = snapshot(d.step);
@@ -513,7 +506,6 @@ private:
         return v;
     }
 
-    // with several state values the seed and the step are written as strands
     std::vector<Node*> orbit_parts(Node& x, size_t names) {
         std::vector<Node*> v;
         if (names > 1 && x.kind == NodeKind::Juxt) for (auto& k : x.kids) v.push_back(k.get());
@@ -559,7 +551,7 @@ private:
         }
     }
 
-    // [a..] and [a,b..]
+    
     StreamDesc stream_source(Node& n) {
         if (!n.dots || n.has_end) unsupported(n.tok, "this kind of stream");
         if (n.kids.size() > 2) unsupported(n.tok, "a stream with more than two start values");
@@ -579,7 +571,7 @@ private:
         return d;
     }
 
-    // *~ s and -s
+    
     StreamDesc stream_monad(Node& n) {
         Tok k = n.tok.kind;
         Stage st;
@@ -616,7 +608,6 @@ private:
         Node& sn = sl ? ln : rn;
         Node& on = sl ? rn : ln;
         if (is_list(on)) unsupported(n.tok, "a stream together with a list");
-        // right side first, same as everywhere else
         StreamDesc d;
         int other;
         if (sl) {
@@ -655,8 +646,7 @@ private:
         return x;
     }
 
-    // runs body(item, index) for the first `count` items. the body block is where the
-    // consumer's code goes, the loop is closed here
+    // run it and chekc it.
     void gen_loop(const StreamDesc& d, int count, const std::function<void(int, int)>& body) {
         std::vector<int> st;
         std::vector<Node*> names, steps;
@@ -681,8 +671,7 @@ private:
         if (d.orbit) {
             for (size_t j = 0; j < names.size(); ++j)
                 if (names[j]->tok.text != "_") vars_[names[j]->decl] = st[j];
-            // every new value is worked out before any state register changes. they go
-            // through a copy because a step like  b a  hands back the state registers themselves
+            // every new value is worked out so it dosen't works anymore
             std::vector<int> nxt(names.size());
             for (size_t j = names.size(); j-- > 0;) {
                 int v = expr(*steps[j]);
@@ -699,7 +688,7 @@ private:
         loop_close(l);
     }
 
-    // n # stream, as a list
+    
     int take_stream(Node& n) {
         Node& cn = *n.kids[0];
         StreamDesc d = stream_of(*n.kids[1]);
@@ -712,8 +701,7 @@ private:
         return res;
     }
 
-    // +/ and */ of n # stream, no list in between. only for the folds where the order of
-    // the items doesn't matter
+
     int fold_stream(Node& take_node, Op op, int ident) {
         Node& cn = *take_node.kids[0];
         StreamDesc d = stream_of(*take_node.kids[1]);
@@ -733,9 +721,7 @@ private:
         return acc;
     }
 
-    // ---- lists ----
-
-    // items are stored right to left, same direction everything else is evaluated
+    // lists
     int build_list(Node& at, std::vector<Node*>& items) {
         IrTy et;
         if (!scalar(items[0]->ty, et)) unsupported(at.tok, "lists of this element type");
@@ -767,7 +753,7 @@ private:
         IrTy it = int_ty();
         int len = emit(Op::LLen, ptr_ty(), {p}, new_reg(it));
         Loop l = loop_open(len);
-        // a space before every item except the first
+       
         int z = emit_const(it, 0);
         int c = emit(Op::Gt, it, {l.i, z}, new_reg(bool_ty()));
         int sp = new_block(), go = new_block();
@@ -781,8 +767,7 @@ private:
         loop_close(l);
         emit(Op::PrintCh, IrTy{}, {}, -1, 10);
     }
-
-    // a list or a scalar on either side. two lists are zipped
+// nothing
     int elementwise(Node& at, Op op, bool cmp, int a, int b, bool la, bool lb, const Node& shape) {
         IrTy et;
         if (!elem_of(shape.ty, et)) unsupported(at.tok, "lists of this element type");
@@ -794,7 +779,7 @@ private:
             int ok = new_block(), bad = new_block();
             terminate(Term::Br, same, ok, bad);
             bb_ = bad;
-            terminate(Term::Trap, -1, 1);  // to == 1 is the length message
+            terminate(Term::Trap, -1, 1);  
             bb_ = ok;
         }
         int len = la ? lena : lenb;
@@ -820,7 +805,7 @@ private:
         return res;
     }
 
-    // +/ -/ */ go from the right, and start from 0 or 1 so an empty list works too
+    // plus and minus
     int fold(Node& n) {
         Tok k = n.tok.kind;
         if (k != Tok::Plus && k != Tok::Minus && k != Tok::Star)
@@ -834,7 +819,7 @@ private:
             return fold_stream(arg, op, k == Tok::Star ? 1 : 0);
         int p = expr(arg);
         if (p < 0) unsupported(arg.tok, "folding something with no value");
-        if (!is_list(arg)) return p;  // one value folds to itself
+        if (!is_list(arg)) return p;  
         IrTy et;
         if (!elem_of(arg.ty, et)) unsupported(arg.tok, "lists of this element type");
         if (et.is_bool) unsupported(n.tok, "folding a list of bools");
@@ -863,7 +848,7 @@ private:
         return acc;
     }
 
-    // *~ x is x * x, on a list it is done item by item
+    
     int selfop(Node& n) {
         Op op = Op::Add;
         bool cmp = false;
@@ -879,7 +864,7 @@ private:
         return elementwise(n, op, false, a, a, true, true, arg);
     }
 
-    // n # x
+    
     int take(Node& n) {
         if (n.kids[1]->ty.k == TK::Stream) return take_stream(n);
         return take_list(n);
@@ -908,7 +893,7 @@ private:
         return res;
     }
 
-    // x @ i
+    
     int at_index(Node& n) {
         Node& xn = *n.kids[0];
         Node& idxn = *n.kids[1];
@@ -982,7 +967,7 @@ private:
             unsupported(n.tok, "the verb '" + std::string(n.tok.text) + "' with two arguments");
         Node& ln = *n.kids[0];
         Node& rn = *n.kids[1];
-        // right side first, same direction the language reads
+        
         int b = expr(rn);
         int a = expr(ln);
         if (a < 0 || b < 0) unsupported(n.tok, "an operand with no value");
@@ -1014,7 +999,7 @@ private:
 
         std::vector<int> args;
         if (n.shape == Shape::CallStrand) {
-            // sq 1 2 is sq applied to the list 1 2
+            
             std::vector<Node*> items;
             for (size_t i = 1; i < n.kids.size(); ++i) items.push_back(n.kids[i].get());
             args.push_back(build_list(n, items));
