@@ -1,0 +1,25 @@
+fd <~ invoke 41 2 1 0
+
+one <~ alloc 4
+store one 1
+invoke 54 fd 1 2 one 4
+
+addr <~ alloc 16
+store addr 2
+store (addr + 2) 31
+store (addr + 3) 144
+
+bound <~ invoke 49 fd addr 16
+(bound < 0) ?| #t => invoke 60 1 | _ => 0
+invoke 50 fd 16
+
+buf <~ alloc 4096
+
+serve :: s =>
+    c <~ invoke 43 s 0 0
+    invoke 0 c buf 4096
+    c >>! "HTTP/1.1 200 OK\r\nContent-Length: 16\r\nConnection: close\r\n\r\nhello from rill\n"
+    !? c
+    serve s
+
+serve fd

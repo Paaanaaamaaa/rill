@@ -1,0 +1,8 @@
+p <~ alloc 8
+store p 111
+store (p + 1) 107
+store (p + 2) 10
+n <~ invoke 1 1 p 3
+>>! n
+>>! (invoke 39) > 0
+>>! #"\r\n"
