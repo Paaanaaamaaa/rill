@@ -27,6 +27,7 @@
 
 *.exe
 *.out
+!tests/exec/*.out
 *.app
 
 [Bb]uild/
