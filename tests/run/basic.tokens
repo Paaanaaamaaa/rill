@@ -10,7 +10,7 @@
 1:11	IntLit	3
 1:12	DotDot	..
 1:14	RBracket	]
-1:46	Newline	\n
+1:15	Newline	\n
 2:1	Ident	big
 2:5	Bind	<~
 2:8	IntLit	5

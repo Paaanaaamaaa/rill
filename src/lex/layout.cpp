@@ -4,8 +4,8 @@ namespace rill {
 
 std::vector<Token> apply_layout(const std::vector<Token>& in, Diagnostics& diags) {
     std::vector<Token> out;
-    std::vector<int> levels = {0};  // indent widths of the blocks we are inside
-    int depth = 0;                  // how many ( [ { are open right now
+    std::vector<int> levels = {0};
+    int depth = 0;
     bool line_start = true;
 
     for (const Token& t : in) {
@@ -28,7 +28,7 @@ std::vector<Token> apply_layout(const std::vector<Token>& in, Diagnostics& diags
         }
 
         if (line_start && depth == 0) {
-            int indent = t.col - 1;  // tabs are already an error, so this is spaces only
+            int indent = t.col - 1;
             if (indent > levels.back()) {
                 levels.push_back(indent);
                 out.push_back({Tok::Indent, {}, t.line, t.col});
@@ -51,4 +51,4 @@ std::vector<Token> apply_layout(const std::vector<Token>& in, Diagnostics& diags
     return out;
 }
 
-}  // namespace rill
+}

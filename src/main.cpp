@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
         for (const auto& n : tree) std::cout << rill::dump(*n, mode == "--sema") << '\n';
         diags.print(src, std::cerr);
         return diags.any() ? 1 : 0;
-    } // if there is a error then that's your fault. it works fine on my side.
+    }
     if (!diags.any()) rill::analyze(tree, diags);
     std::vector<std::string> lines;
     if (!diags.any()) lines = rill::infer(tree, diags);

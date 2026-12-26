@@ -44,4 +44,4 @@ private:
     bool ate_newline_ = false;
 };
 
-}  // namespace rill
+}

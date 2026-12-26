@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# tests/<dir>/*.rill is run with a flag and compared with a golden file next to it
-# tests/exec/*.rill is compiled and run, stdout plus "exit: N" is compared with .out
-# --update rewrites the golden files from current output, read the diff before committing
 cd "$(dirname "$0")/.." || exit 1
 bin=build/rill
 pass=0; fail=0
@@ -9,7 +6,6 @@ update=0
 [ "$1" = "--update" ] && update=1
 
 compare() {
-    # $1 source, $2 golden, $3 actual
     if [ "$update" = 1 ]; then printf '%s\n' "$3" > "$2"; return; fi
     if diff -u "$2" <(printf '%s\n' "$3") > /dev/null; then
         pass=$((pass+1))

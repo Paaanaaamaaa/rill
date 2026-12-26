@@ -26,4 +26,4 @@ private:
     int line_ = 1, col_ = 1;
 };
 
-}  // rill namespace.
+}

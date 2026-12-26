@@ -15,10 +15,10 @@ struct T {
     K k = K::Any;
     bool sign = true;
     int width = 0;
-    bool num = false;     // Var that came from a number, can only become an int
-    int link = -1;        // Var: what it got resolved to
-    int elem = -1;        // List, Stream: type of the items
-    std::vector<int> fn;  // Fn: parameter types, then the result
+    bool num = false;
+    int link = -1;
+    int elem = -1;
+    std::vector<int> fn;
 };
 
 struct Lit {
@@ -139,7 +139,7 @@ private:
         if (ka == K::Int) return ts_[a].sign == ts_[b].sign && ts_[a].width == ts_[b].width;
         if (ka == K::Fn) return false;
         if (ka == K::List || ka == K::Stream) return unify(ts_[a].elem, ts_[b].elem);
-        return true;  // Bool, Str
+        return true;
     }
 
     std::string show(int t) {
@@ -309,7 +309,7 @@ private:
         Node& name = *n.kids[0];
         Node& rhs = *n.kids[1];
         int r = ex(rhs);
-        if (name.sym == Sym::Func) {  // a bound train
+        if (name.sym == Sym::Func) {
             decl_ty_[name.decl] = any_;
             return any_;
         }
@@ -383,7 +383,7 @@ private:
             case K::Fn:
                 return any_;
             default:
-                return f;  // folding one value gives the value
+                return f;
         }
     }
 
@@ -465,14 +465,14 @@ private:
         K kb = ts_[b].k;
         if (kb == K::List || kb == K::Stream) return container(K::List, ts_[b].elem);
         if (kb == K::Any || kb == K::Fn || (kb == K::Var && !ts_[b].num)) return any_;
-        return container(K::List, b);  // one value, repeated
+        return container(K::List, b);
     }
 
     int index(Node& n, int l, int r) {
         int a = find(l);
         if (is_cont(r)) err(n.tok, "the index must be one number");
         K ka = ts_[a].k;
-        if (ka == K::Str) return mk(K::Int, false, 8);  // a byte
+        if (ka == K::Str) return mk(K::Int, false, 8);
         if (ka == K::List || ka == K::Stream) return ts_[a].elem;
         if (ka == K::Any || ka == K::Str || ka == K::Fn || (ka == K::Var && !ts_[a].num)) return any_;
         err(n.tok, "'@' needs a list on the left, got " + show(a));
@@ -501,7 +501,7 @@ private:
     }
 
     int call(Node& n, int fn) {
-        std::vector<int> sig = ts_[fn].fn;  // copy, ts_ can grow while we walk the args
+        std::vector<int> sig = ts_[fn].fn;
         for (size_t i = 1; i < n.kids.size(); ++i) {
             int a = ex(*n.kids[i]);
             if (i < sig.size() && !unify(sig[i - 1], a))
@@ -617,17 +617,17 @@ private:
 
     Diagnostics& diags_;
     std::vector<T> ts_;
-    std::unordered_map<int, int> decl_ty_;  // declaration id -> type
-    std::unordered_map<int, int> fns_;      // declaration id of a def -> its Fn type
+    std::unordered_map<int, int> decl_ty_;
+    std::unordered_map<int, int> fns_;
     std::vector<Lit> lits_;
     std::vector<std::pair<Node*, int>> seen_;
     int i64_ = 0, any_ = 0, str_ = 0, bool_ = 0;
 };
 
-}  // namespace
+}
 
 std::vector<std::string> infer(std::vector<NodePtr>& program, Diagnostics& diags) {
     return Infer(diags).run(program);
 }
 
-}  // namespace rill
+}

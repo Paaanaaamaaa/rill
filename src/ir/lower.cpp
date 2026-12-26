@@ -358,7 +358,7 @@ private:
                 int c = expr(*n.kids[0]);
                 if (c < 0) unsupported(n.tok, "quiesce with no value");
                 terminate(Term::Exit, c);
-                bb_ = new_block();  // anything after it is dead code
+                bb_ = new_block();
                 return -1;
             }
             default:
@@ -1064,26 +1064,26 @@ private:
             terminate(Term::Jmp, -1, join);
             bb_ = next;
         }
-        terminate(Term::Trap);  // no arm matched
+        terminate(Term::Trap);  
         bb_ = join;
         return res;
     }
 
     Diagnostics& diags_;
     Module mod_;
-    std::unordered_map<int, int> fn_index_;  // declaration id of a def -> index in mod_.fns
-    std::unordered_set<int> captured_;       // top-level names that a function uses
-    std::unordered_map<int, int> globals_;   // declaration id -> index in mod_.globals
-    std::unordered_map<int, StreamDesc> streams_;  // streams bound to a name, run again at every use
-    std::unordered_map<int, int> vars_;      // declaration id -> register, per function
+    std::unordered_map<int, int> fn_index_;  
+    std::unordered_set<int> captured_;       
+    std::unordered_map<int, int> globals_;   
+    std::unordered_map<int, StreamDesc> streams_;  
+    std::unordered_map<int, int> vars_;      
     int cur_ = 0;
     int bb_ = 0;
 };
 
-}  // namespace
+}  
 
 Module lower(std::vector<NodePtr>& program, Diagnostics& diags) {
     return Lower(diags).run(program);
 }
 
-}  // namespace rill
+}  

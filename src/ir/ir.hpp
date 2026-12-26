@@ -8,7 +8,7 @@ namespace rill {
 struct IrTy {
     int width = 64;
     bool sign = true;
-    bool is_bool = false;  // a bool is one bit wide, but it prints as #t/#f
+    bool is_bool = false;
     bool operator==(const IrTy&) const = default;
 };
 
@@ -27,10 +27,10 @@ enum class Op {
 
 struct Instr {
     Op op = Op::Copy;
-    int dst = -1;           // -1 when the op gives no value
-    IrTy ty;                // what the op works on. for Lt/Gt/Eq that is the operands, not the bool
-    std::vector<int> args;  // registers
-    u128 imm = 0;           // Const: the value. Call: function index. PrintStr: string index. LoadG, StoreG: global index
+    int dst = -1;           
+    IrTy ty;                
+    std::vector<int> args;  
+    u128 imm = 0;           
 };
 
 enum class Term { None, Jmp, Br, Ret, Exit, Trap };
@@ -38,26 +38,26 @@ enum class Term { None, Jmp, Br, Ret, Exit, Trap };
 struct Block {
     std::vector<Instr> code;
     Term term = Term::None;
-    int val = -1;    // Br: the condition. Ret and Exit: the value
-    int to = -1;     // Jmp: target. Br: target when true
-    int other = -1;  // Br: target when false
+    int val = -1;    
+    int to = -1;     
+    int other = -1;  
 };
 
 struct Function {
     std::string name;
-    std::vector<IrTy> vregs;  // type of every register
-    int nparams = 0;          // registers 0..nparams-1 are the parameters
+    std::vector<IrTy> vregs;  
+    int nparams = 0;          
     bool has_ret = false;
     IrTy ret;
     std::vector<Block> blocks;
 };
 
 struct Module {
-    std::vector<Function> fns;  // fns[0] is main
+    std::vector<Function> fns;  
     std::vector<std::string> strings;
-    std::vector<IrTy> globals;  // memory cells, read with LoadG and written with StoreG
+    std::vector<IrTy> globals;  
 };
 
 std::string ir_dump(const Module& m);
 
-}  // namespace rill
+}  

@@ -15,7 +15,7 @@ const char* sym_name(Sym s) {
     return "";
 }
 
-}  // namespace
+}
 
 std::string dump(const Node& n, bool resolved) {
     std::string self(n.tok.text);
@@ -89,4 +89,4 @@ std::string dump(const Node& n, bool resolved) {
     return "(" + self + std::string(n.adverb) + all() + ")";
 }
 
-}  // namespace rill
+}

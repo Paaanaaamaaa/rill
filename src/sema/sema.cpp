@@ -11,8 +11,8 @@ namespace {
 
 struct Entry {
     Sym sym;
-    int arity;  // -1 means any, that is what a bound train gets
-    int id;     // one per declaration, infer uses it to find a name's type
+    int arity;
+    int id;
 };
 
 class Sema {
@@ -108,7 +108,7 @@ private:
             case NodeKind::List:
             case NodeKind::Fixpoint:
             case NodeKind::Quiesce:  visit_kids(n); break;
-            default: break;  // Str, Verb, Train
+            default: break;
         }
     }
 
@@ -138,7 +138,7 @@ private:
     void binding(Node& n) {
         Node& name = *n.kids[0];
         Node& rhs = *n.kids[1];
-        visit(rhs);  // right side first, so  x <~ x  means the outer x
+        visit(rhs);
         if (n.annotated) check_type(n.ann);
         if (n.tok.kind == Tok::Assign) {
             const Entry* e = lookup(name.tok.text);
@@ -259,7 +259,7 @@ private:
                 callable = true;
                 arity = head.arity;
             } else if (head.sym == Sym::Arg) {
-                n.shape = Shape::Unknown;  // might be a function, needs types
+                n.shape = Shape::Unknown;
                 return;
             }
         }
@@ -282,10 +282,10 @@ private:
     int next_id_ = 0;
 };
 
-}  // namespace
+}
 
 void analyze(std::vector<NodePtr>& program, Diagnostics& diags) {
     Sema(diags).run(program);
 }
 
-}  // namespace rill
+}

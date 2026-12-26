@@ -19,4 +19,4 @@ TyName parse_ty_name(std::string_view s) {
     return r;
 }
 
-}  // namespace rill
+}

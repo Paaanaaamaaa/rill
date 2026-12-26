@@ -6,4 +6,4 @@ namespace rill {
 
 bool codegen_x86(const Module& m, std::string& asm_text, std::string& error);
 
-}  // namespace rill
+}

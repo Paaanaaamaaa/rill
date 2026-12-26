@@ -366,7 +366,7 @@ public:
         for (size_t i = 0; i < m_.strings.size(); ++i) {
             out_ += ".Lstr" + std::to_string(i) + ": .byte ";
             for (unsigned char c : m_.strings[i]) out_ += std::to_string(static_cast<int>(c)) + ", ";
-            out_ += "10\n";  // print puts a newline after every value
+            out_ += "10\n";
             out_ += ".Lsv" + std::to_string(i) + ": .quad " + std::to_string(m_.strings[i].size()) + "\n";
             if (!m_.strings[i].empty()) {
                 out_ += ".byte ";
@@ -436,7 +436,7 @@ private:
         line("push rbp");
         line("mov rbp, rsp");
         line("sub rsp, " + std::to_string((total + 15) / 16 * 16));
-        int w = 0;  // words of arguments seen so far
+        int w = 0;
         for (int i = 0; i < f.nparams; ++i) {
             line("mov rax, qword ptr [rbp + " + std::to_string(16 + 8 * w) + "]");
             store(i);
@@ -569,7 +569,7 @@ private:
                 line("jne " + done);
                 line("add rsi, 8");
                 line("add rdi, 8");
-                line("test rcx, rcx");  // sets ZF for the empty string, repe won't run then
+                line("test rcx, rcx");
                 line("repe cmpsb");
                 line("sete al");
                 out_ += done + ":\n";
@@ -903,7 +903,7 @@ private:
                 line("ret");
                 break;
             case Term::Exit:
-                load("rdi", b.val);  // a wide exit code just loses its top word
+                load("rdi", b.val);
                 line("mov eax, 60");
                 line("syscall");
                 break;
@@ -911,7 +911,7 @@ private:
                 line(b.to == 1 ? "jmp rt_lenerr" : b.to == 2 ? "jmp rt_negcount" : "jmp rt_trap");
                 break;
             case Term::None:
-                line("ud2");  // lowering never leaves a block open, this is just in case
+                line("ud2");
                 break;
         }
     }
@@ -924,11 +924,11 @@ private:
     int lbl_ = 0;
 };
 
-}  // namespace
+}
 
 bool codegen_x86(const Module& m, std::string& asm_text, std::string& error) {
     (void)error;
     return Gen(m).run(asm_text);
 }
 
-}  // namespace rill
+}

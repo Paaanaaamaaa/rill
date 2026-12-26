@@ -16,4 +16,4 @@ inline bool parse_u128(std::string_view digits, u128& out) {
     return true;
 }
 
-}  // namespace rill
+}

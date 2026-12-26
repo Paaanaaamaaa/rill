@@ -23,11 +23,11 @@ bool starts_atom(Tok k) {
 
 bool prefix_kw(Tok k) { return k == Tok::KwQuiesce || k == Tok::KwFixpoint; }
 
-}  // namespace
+}
 
 Token Parser::take() {
     Token t = toks_[i_];
-    if (t.kind != Tok::Eof) ++i_;  // never step past Eof
+    if (t.kind != Tok::Eof) ++i_;
     return t;
 }
 
@@ -342,4 +342,4 @@ NodePtr Parser::annotated() {
     return b;
 }
 
-}  // namespace rill
+}

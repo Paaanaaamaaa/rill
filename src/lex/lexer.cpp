@@ -114,7 +114,7 @@ std::vector<Token> Lexer::run() {
             advance();
             continue;
         }
-        if (c == '%' && peek(1) == '%') {  // comment wins over two '%' operators
+        if (c == '%' && peek(1) == '%') {
             while (pos_ < src_.text.size() && peek() != '\n') advance();
             continue;
         }
@@ -144,4 +144,4 @@ std::vector<Token> Lexer::run() {
     return out;
 }
 
-}  // rill namespace.
+}

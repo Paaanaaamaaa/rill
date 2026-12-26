@@ -7,4 +7,4 @@ namespace rill {
 
 std::vector<Token> apply_layout(const std::vector<Token>& in, Diagnostics& diags);
 
-}  // namespace rill
+}

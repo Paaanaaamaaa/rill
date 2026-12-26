@@ -1,7 +1,6 @@
-%% this is how you write a comment
 >>! "write something: "
-name <~ <? 0 %% this is you record input
->>! name %% this is how you print something
+name <~ <? 0
+>>! name
 fact : u67 => u67
 fact :: 0 => 1
      :: n => n * fact (n - 1)

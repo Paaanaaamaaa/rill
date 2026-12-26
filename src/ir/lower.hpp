@@ -8,4 +8,4 @@ namespace rill {
 
 Module lower(std::vector<NodePtr>& program, Diagnostics& diags);
 
-}  // namespace rill
+}  

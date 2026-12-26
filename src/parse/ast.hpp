@@ -24,7 +24,7 @@ struct TySlot {
     TK k = TK::None;
     bool sign = true;
     int width = 0;
-    TK ek = TK::None;  // List and Stream: the item type, only Int and Bool are filled in
+    TK ek = TK::None;
     bool esign = true;
     int ewidth = 0;
 };
@@ -34,23 +34,23 @@ using NodePtr = std::unique_ptr<Node>;
 
 struct Node {
     NodeKind kind;
-    Token tok;                // literal, name, verb, or the bind operator
-    std::string_view adverb;  // Monad/Dyad/Verb only, empty when there is none
-    bool dots = false;        // List: written with ..
-    bool has_end = false;     // List: last kid is the end of the range
-    Sym sym = Sym::None;      // Name
-    int arity = -1;           // Name/Def: -1 means any
-    Shape shape = Shape::None;  // Juxt
-    int decl = -1;            // which declaration this points at, set by sema
+    Token tok;
+    std::string_view adverb;
+    bool dots = false;
+    bool has_end = false;
+    Sym sym = Sym::None;
+    int arity = -1;
+    Shape shape = Shape::None;
+    int decl = -1;
     const Node* sig = nullptr;
-    bool annotated = false;   // Bind: written as  x : type <~ ...
-    int tyform = 0;   // Name in a signature: 0 plain, 1 [t], 2 [t..]
-    int annform = 0;  // Bind: the same thing for its annotation
-    TySlot ty;        // set by infer: literals, patterns, and the result of a def
-    Token ann{};              // Bind: the type name
+    bool annotated = false;
+    int tyform = 0;
+    int annform = 0;
+    TySlot ty;
+    Token ann{};
     std::vector<NodePtr> kids;
 };
 
 std::string dump(const Node& n, bool resolved = false);
 
-}  // namespace rill
+}

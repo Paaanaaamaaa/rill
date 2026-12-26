@@ -77,7 +77,7 @@ std::string quote(const std::string& s) {
     return o + "\"";
 }
 
-}  // namespace
+}
 
 std::string ty_str(const IrTy& t) {
     if (t.is_bool) return "bool";
@@ -154,4 +154,4 @@ std::string ir_dump(const Module& m) {
     return out;
 }
 
-}  // namespace rill
+}

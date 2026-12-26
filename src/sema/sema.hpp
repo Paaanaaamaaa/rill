@@ -7,4 +7,4 @@ namespace rill {
 
 void analyze(std::vector<NodePtr>& program, Diagnostics& diags);
 
-}  // namespace rill
+}

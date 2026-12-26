@@ -1,5 +1,3 @@
-// OP(EnumName, "text")
-// Order doesn't matter: the lexer sorts by length so the longest match wins.
 
 OP(BindMut,  "<~!")
 OP(Print,    ">>!")

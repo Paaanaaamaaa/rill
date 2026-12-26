@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# random ops on wide ints, rill output against python big ints
-# usage: tools/widetest.py [rounds] [seed]
 import os
 import random
 import subprocess
@@ -22,7 +20,7 @@ def norm(v, w, signed):
 
 def pick(w, signed):
     hi = (1 << (w - 1)) - 1 if signed else (1 << w) - 1
-    lo = -hi if signed else 0  # the signed minimum has no literal, so it is left out
+    lo = -hi if signed else 0
     r = random.random()
     if r < 0.2:
         v = random.choice([0, 1, 2, 3, hi, hi - 1, lo, lo + 1, 1 << 63, (1 << 64) - 1, 1 << 64])
