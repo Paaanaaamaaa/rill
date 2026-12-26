@@ -100,6 +100,7 @@ std::string decode(std::string_view lit) {
         char e = lit[++i];
         if (e == 'n') out += '\n';
         else if (e == 't') out += '\t';
+        else if (e == 'r') out += '\r';
         else if (e == '0') out += '\0';
         else out += e;  
     }
@@ -354,6 +355,20 @@ private:
                 return last;
             }
             case NodeKind::Fixpoint: return fixpoint(n);
+            case NodeKind::Alloc:
+            case NodeKind::Store:
+            case NodeKind::Invoke: {
+                std::vector<int> args;
+                for (auto& k : n.kids) {
+                    int r = expr(*k);
+                    if (r < 0) unsupported(k->tok, "an argument with no value");
+                    args.push_back(r);
+                }
+                Op op = n.kind == NodeKind::Alloc ? Op::RawAlloc
+                      : n.kind == NodeKind::Store  ? Op::RawStore : Op::Invoke;
+                IrTy t{64, true, false};
+                return emit(op, t, args, new_reg(t));
+            }
             case NodeKind::Quiesce: {
                 int c = expr(*n.kids[0]);
                 if (c < 0) unsupported(n.tok, "quiesce with no value");

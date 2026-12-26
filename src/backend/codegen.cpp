@@ -510,7 +510,7 @@ private:
             for (const Block& b : f.blocks)
                 for (const Instr& in : b.code)
                     if (in.op == Op::ReadLine || in.op == Op::SLoad || in.op == Op::Alloc || in.op == Op::LLen || in.op == Op::LLoad ||
-                        in.op == Op::LStore)
+                        in.op == Op::LStore || in.op == Op::RawAlloc)
                         return true;
         return false;
     }
@@ -657,11 +657,32 @@ private:
         store(in.dst);
     }
 
+    void system_op(const Instr& in) {
+        if (in.op == Op::RawAlloc) {
+            load("rdi", in.args[0]);
+            line("mov rax, rdi");
+            line("shr rax, 40");
+            line("jnz rt_oom");
+            line("call rt_alloc");
+        } else if (in.op == Op::RawStore) {
+            load("rdi", in.args[0]);
+            load("rax", in.args[1]);
+            line("mov byte ptr [rdi], al");
+        } else {
+            static const char* regs[] = {"rdi", "rsi", "rdx", "r10", "r8", "r9"};
+            for (size_t i = 1; i < in.args.size(); ++i) load(regs[i - 1], in.args[i]);
+            load("rax", in.args[0]);
+            line("syscall");
+        }
+        store(in.dst);
+    }
+
     void instr(const Instr& in) {
         if (in.op == Op::Call) { call(in); return; }
         if (in.op == Op::LoadG || in.op == Op::StoreG) { global(in); return; }
         if (is_list_op(in.op)) { list_op(in); return; }
         if (is_io_op(in.op)) { io_op(in); return; }
+        if (in.op == Op::RawAlloc || in.op == Op::RawStore || in.op == Op::Invoke) { system_op(in); return; }
         if (wide(in.ty)) { wide_instr(in); return; }
 
         const IrTy& t = in.ty;

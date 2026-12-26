@@ -1,3 +1,6 @@
 KW(Orbit,    "orbit")
 KW(Fixpoint, "fixpoint")
 KW(Quiesce,  "quiesce")
+KW(Alloc,    "alloc")
+KW(Store,    "store")
+KW(Invoke,   "invoke")

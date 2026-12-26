@@ -273,6 +273,15 @@ private:
             case NodeKind::Orbit:    orbit(n); return any_;
             case NodeKind::Quiesce:  ex(*n.kids[0]); return any_;
             case NodeKind::Fixpoint: return fixpoint(n);
+            case NodeKind::Alloc:
+            case NodeKind::Store:
+            case NodeKind::Invoke:
+                for (auto& k : n.kids) {
+                    int t = ex(*k);
+                    if (!unify(t, i64_))
+                        err(where(*k), std::string(n.tok.text) + " works on i64, got " + show(t));
+                }
+                return i64_;
             default: return any_;
         }
     }

@@ -63,7 +63,7 @@ Token Lexer::string_lit() {
     while (pos_ < src_.text.size() && peek() != '"' && peek() != '\n') {
         if (peek() == '\\') {
             char e = peek(1);
-            if (e == 'n' || e == 't' || e == '"' || e == '\\' || e == '0') {
+            if (e == 'n' || e == 'r' || e == 't' || e == '"' || e == '\\' || e == '0') {
                 advance(); advance();
                 continue;
             }

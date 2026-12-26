@@ -48,6 +48,9 @@ const char* op_name(Op op) {
         case Op::Close: return "close";
         case Op::ReadLine: return "readline";
         case Op::WriteS: return "writes";
+        case Op::RawAlloc: return "alloc";
+        case Op::RawStore: return "store";
+        case Op::Invoke: return "invoke";
     }
     return "?";
 }

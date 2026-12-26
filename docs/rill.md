@@ -6,7 +6,7 @@ A formal description of the language and of its compiler, as implemented at the 
 
 Rill is a statically typed, compiled programming language for Linux on the x86-64 architecture. Its source files bear the extension `.rill`, and its compiler is the executable `rill`. The compiler is implemented in C++20 without external dependencies and produces statically linked executables that require neither a C library nor any shared object at run time.
 
-The language is deliberately dense and symbolic. It draws on the array-programming tradition of APL and J and on the pattern-matching tradition of Haskell. It possesses only three keywords, and it contains neither `if`, `else`, `while`, `let` nor `print`. Every construct that other languages express with such words is expressed in Rill by an operator or by a pattern.
+The language is deliberately dense and symbolic. It draws on the array-programming tradition of APL and J and on the pattern-matching tradition of Haskell. It possesses only six keywords, and it contains neither `if`, `else`, `while`, `let` nor `print`. Every construct that other languages express with such words is expressed in Rill by an operator or by a pattern.
 
 This document describes the language as it presently compiles. Constructs that parse but are not yet compiled are listed explicitly in Section 14.
 
@@ -37,9 +37,9 @@ Blocks are delimited by indentation. The compiler inserts indent and dedent toke
 
 Operators are recognised by maximal munch: the longest matching operator is always chosen. Consequently `<~!` is a single token, and the text `a<~b` is always a binding. A space must be written where the alternative reading is intended.
 
-Identifiers begin with a letter or underscore and continue with letters, digits and underscores. The three keywords are `orbit`, `fixpoint` and `quiesce`. The identifiers `bool` and `str`, and any identifier of the form `i` or `u` followed by digits (such as `i5` or `u67`), are reserved as type names.
+Identifiers begin with a letter or underscore and continue with letters, digits and underscores. The six keywords are `orbit`, `fixpoint`, `quiesce`, `alloc`, `store` and `invoke`. The identifiers `bool` and `str`, and any identifier of the form `i` or `u` followed by digits (such as `i5` or `u67`), are reserved as type names.
 
-Integer literals are sequences of decimal digits. String literals are enclosed in double quotes, occupy a single line, and admit the escapes `\n`, `\t`, `\"`, `\\` and `\0`. The boolean literals are `#t` and `#f`; they are recognised only when the character following is not a letter, digit or underscore. Thus `10#fib` denotes the take operator applied to the name `fib`.
+Integer literals are sequences of decimal digits. String literals are enclosed in double quotes, occupy a single line, and admit the escapes `\n`, `\r`, `\t`, `\"`, `\\` and `\0`. The boolean literals are `#t` and `#f`; they are recognised only when the character following is not a letter, digit or underscore. Thus `10#fib` denotes the take operator applied to the name `fib`.
 
 ### 3.4 Operator inventory
 
@@ -207,6 +207,16 @@ File descriptors are ordinary `i64` values; 0, 1 and 2 denote standard input, ou
 | `!? fd` | close `fd` |
 
 A list is printed on a single line with its elements separated by spaces.
+
+## System access
+
+| Form | Meaning |
+| --- | --- |
+| `alloc n` | reserve `n` zeroed bytes; yields the address as an `i64` |
+| `store addr byte` | store the low 8 bits of `byte` at `addr` |
+| `invoke nr a b ...` | Linux system call `nr` with up to six `i64` arguments; yields the result |
+
+Arguments are atoms, so compound ones need parentheses. None of these is checked: a bad address crashes the program. There is no way to read a single byte back yet. See `examples/server.rill`.
 
 ## 13. The Compiler
 
