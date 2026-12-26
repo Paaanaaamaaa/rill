@@ -109,6 +109,7 @@ private:
             case NodeKind::Fixpoint:
             case NodeKind::Alloc:
             case NodeKind::Store:
+            case NodeKind::Load:
             case NodeKind::Invoke:
             case NodeKind::Quiesce:  visit_kids(n); break;
             default: break;

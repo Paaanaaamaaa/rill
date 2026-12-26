@@ -35,6 +35,7 @@ private:
     NodePtr orbit();
     NodePtr expr(bool train_ok = true);
     NodePtr strand();
+    NodePtr system_call();
     NodePtr atom();
     NodePtr list();
 

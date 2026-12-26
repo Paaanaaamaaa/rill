@@ -357,6 +357,7 @@ private:
             case NodeKind::Fixpoint: return fixpoint(n);
             case NodeKind::Alloc:
             case NodeKind::Store:
+            case NodeKind::Load:
             case NodeKind::Invoke: {
                 std::vector<int> args;
                 for (auto& k : n.kids) {
@@ -365,7 +366,8 @@ private:
                     args.push_back(r);
                 }
                 Op op = n.kind == NodeKind::Alloc ? Op::RawAlloc
-                      : n.kind == NodeKind::Store  ? Op::RawStore : Op::Invoke;
+                      : n.kind == NodeKind::Store  ? Op::RawStore
+                      : n.kind == NodeKind::Load  ? Op::RawLoad : Op::Invoke;
                 IrTy t{64, true, false};
                 return emit(op, t, args, new_reg(t));
             }

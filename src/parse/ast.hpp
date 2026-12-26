@@ -10,7 +10,7 @@ namespace rill {
 enum class NodeKind {
     Int, Str, Bool, Name, Bind, Monad, Dyad, Juxt, List, Verb, Train,
     Def, Clause, Block, Match, Arm,
-    Orbit, Fixpoint, Quiesce, Alloc, Store, Invoke,
+    Orbit, Fixpoint, Quiesce, Alloc, Store, Load, Invoke,
     Sig
 };
 

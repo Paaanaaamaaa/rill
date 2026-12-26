@@ -21,9 +21,9 @@ bool starts_atom(Tok k) {
            k == Tok::LParen || k == Tok::LBracket;
 }
 
-bool system_kw(Tok k) { return k == Tok::KwAlloc || k == Tok::KwStore || k == Tok::KwInvoke; }
+bool system_kw(Tok k) { return k == Tok::KwAlloc || k == Tok::KwStore || k == Tok::KwLoad || k == Tok::KwInvoke; }
 
-bool prefix_kw(Tok k) { return k == Tok::KwQuiesce || k == Tok::KwFixpoint || system_kw(k); }
+bool prefix_kw(Tok k) { return k == Tok::KwQuiesce || k == Tok::KwFixpoint; }
 
 }
 
@@ -111,19 +111,6 @@ NodePtr Parser::statement() {
 }
 
 NodePtr Parser::expr(bool train_ok) {
-    if (system_kw(cur().kind)) {
-        Tok k = cur().kind;
-        NodeKind kind = k == Tok::KwAlloc ? NodeKind::Alloc
-                      : k == Tok::KwStore  ? NodeKind::Store : NodeKind::Invoke;
-        NodePtr n = node(kind, take());
-        while (starts_atom(cur().kind)) n->kids.push_back(atom());
-        size_t got = n->kids.size();
-        if (k == Tok::KwAlloc && got != 1) fail("alloc takes a size");
-        if (k == Tok::KwStore && got != 2) fail("store takes an address and a byte");
-        if (k == Tok::KwInvoke && (got < 1 || got > 7))
-            fail("invoke takes a syscall number and up to 6 arguments");
-        return n;
-    }
     if (prefix_kw(cur().kind)) {
         Tok k = cur().kind;
         NodePtr n = node(k == Tok::KwQuiesce ? NodeKind::Quiesce : NodeKind::Fixpoint, take());
@@ -133,7 +120,7 @@ NodePtr Parser::expr(bool train_ok) {
     if (is_verb(cur().kind)) {
         std::vector<NodePtr> vs;
         while (is_verb(cur().kind)) vs.push_back(verb_node(NodeKind::Verb));
-        if (!starts_atom(cur().kind) && !prefix_kw(cur().kind)) {
+        if (!starts_atom(cur().kind) && !prefix_kw(cur().kind) && !system_kw(cur().kind)) {
             if (!train_ok) fail("expected an expression");
             NodePtr t = node(NodeKind::Train, vs[0]->tok);
             t->kids = std::move(vs);
@@ -147,7 +134,7 @@ NodePtr Parser::expr(bool train_ok) {
         }
         return rest;
     }
-    NodePtr left = strand();
+    NodePtr left = system_kw(cur().kind) ? system_call() : strand();
     if (cur().kind == Tok::Match) return match(std::move(left));
     if (is_verb(cur().kind)) {
         NodePtr d = verb_node(NodeKind::Dyad);
@@ -156,6 +143,22 @@ NodePtr Parser::expr(bool train_ok) {
         return d;
     }
     return left;
+}
+
+NodePtr Parser::system_call() {
+    Tok k = cur().kind;
+    NodeKind kind = k == Tok::KwAlloc ? NodeKind::Alloc
+                  : k == Tok::KwStore ? NodeKind::Store
+                  : k == Tok::KwLoad  ? NodeKind::Load : NodeKind::Invoke;
+    NodePtr n = node(kind, take());
+    while (starts_atom(cur().kind)) n->kids.push_back(atom());
+    size_t got = n->kids.size();
+    if (k == Tok::KwAlloc && got != 1) fail("alloc takes a size");
+    if (k == Tok::KwStore && got != 2) fail("store takes an address and a byte");
+    if (k == Tok::KwLoad && got != 1) fail("load takes an address");
+    if (k == Tok::KwInvoke && (got < 1 || got > 7))
+        fail("invoke takes a syscall number and up to 6 arguments");
+    return n;
 }
 
 NodePtr Parser::strand() {

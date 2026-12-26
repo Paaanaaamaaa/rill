@@ -275,6 +275,7 @@ private:
             case NodeKind::Fixpoint: return fixpoint(n);
             case NodeKind::Alloc:
             case NodeKind::Store:
+            case NodeKind::Load:
             case NodeKind::Invoke:
                 for (auto& k : n.kids) {
                     int t = ex(*k);

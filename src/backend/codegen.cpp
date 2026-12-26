@@ -664,6 +664,9 @@ private:
             line("shr rax, 40");
             line("jnz rt_oom");
             line("call rt_alloc");
+        } else if (in.op == Op::RawLoad) {
+            load("rdi", in.args[0]);
+            line("movzx eax, byte ptr [rdi]");
         } else if (in.op == Op::RawStore) {
             load("rdi", in.args[0]);
             load("rax", in.args[1]);
@@ -682,7 +685,7 @@ private:
         if (in.op == Op::LoadG || in.op == Op::StoreG) { global(in); return; }
         if (is_list_op(in.op)) { list_op(in); return; }
         if (is_io_op(in.op)) { io_op(in); return; }
-        if (in.op == Op::RawAlloc || in.op == Op::RawStore || in.op == Op::Invoke) { system_op(in); return; }
+        if (in.op == Op::RawAlloc || in.op == Op::RawStore || in.op == Op::RawLoad || in.op == Op::Invoke) { system_op(in); return; }
         if (wide(in.ty)) { wide_instr(in); return; }
 
         const IrTy& t = in.ty;

@@ -50,6 +50,7 @@ const char* op_name(Op op) {
         case Op::WriteS: return "writes";
         case Op::RawAlloc: return "alloc";
         case Op::RawStore: return "store";
+        case Op::RawLoad: return "load";
         case Op::Invoke: return "invoke";
     }
     return "?";

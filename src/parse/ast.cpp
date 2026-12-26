@@ -84,6 +84,7 @@ std::string dump(const Node& n, bool resolved) {
         case NodeKind::Quiesce:  return "(quiesce" + all() + ")";
         case NodeKind::Alloc:    return "(alloc" + all() + ")";
         case NodeKind::Store:     return "(store" + all() + ")";
+        case NodeKind::Load:     return "(load" + all() + ")";
         case NodeKind::Invoke:   return "(invoke" + all() + ")";
         case NodeKind::Train:    return "(train" + all() + ")";
         default:

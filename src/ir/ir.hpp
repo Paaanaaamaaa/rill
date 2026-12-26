@@ -23,7 +23,7 @@ enum class Op {
     Alloc, LLen, LLoad, LStore, PrintN, PrintCh,
     StrAddr, PrintS, SLoad, StrEq,
     Open, Close, ReadLine, WriteS,
-    RawAlloc, RawStore, Invoke
+    RawAlloc, RawStore, RawLoad, Invoke
 };
 
 struct Instr {

@@ -15,10 +15,14 @@ invoke 50 fd 16
 
 buf <~ alloc 4096
 
+route :: 32 => "HTTP/1.1 200 OK\r\nContent-Length: 16\r\nConnection: close\r\n\r\nhello from rill\n"
+      :: 97 => "HTTP/1.1 200 OK\r\nContent-Length: 24\r\nConnection: close\r\n\r\nrill: read it backwards\n"
+      :: _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 10\r\nConnection: close\r\n\r\nnot found\n"
+
 serve :: s =>
     c <~ invoke 43 s 0 0
     invoke 0 c buf 4096
-    c >>! "HTTP/1.1 200 OK\r\nContent-Length: 16\r\nConnection: close\r\n\r\nhello from rill\n"
+    c >>! route (load (buf + 5))
     !? c
     serve s
 

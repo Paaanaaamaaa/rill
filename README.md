@@ -15,7 +15,7 @@ That line squares the odd numbers, takes the first ten and sums them. The pipeli
 - Lists with elementwise operations, folds and ranges
 - Lazy infinite streams
 - Pattern-matching functions, with no `if` or `while`
-- Six keywords: `orbit`, `fixpoint`, `quiesce`, `alloc`, `store`, `invoke`
+- Seven keywords: `orbit`, `fixpoint`, `quiesce`, `alloc`, `store`, `load`, `invoke`
 - Strings, stdin and file I/O
 
 
