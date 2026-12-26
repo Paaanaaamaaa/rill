@@ -1,0 +1,7 @@
+p <~ alloc 4
+store p 200
+store (p + 1) 321
+>>! load p
+>>! load (p + 1)
+>>! load p + 1
+>>! load (p + 2)
